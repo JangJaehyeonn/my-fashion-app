@@ -21,7 +21,8 @@ public record PurchaseCheckResponse(UUID id, Item item, PurchaseVerdict verdict,
                        String pattern, String season) {
     }
 
-    /** A closet piece of the same category, most similar first. note is the AI's one-line difference (nullable). */
+    /**
+     * A closet piece of the same category at or above the similar threshold (FR-18), most similar first. note is the AI's one-line difference (nullable). */
     public record Similar(UUID id, String name, double similarity, int wearCount, LocalDate lastWornAt,
                           String note) {
     }

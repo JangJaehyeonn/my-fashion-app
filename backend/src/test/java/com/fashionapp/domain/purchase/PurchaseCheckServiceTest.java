@@ -195,7 +195,7 @@ class PurchaseCheckServiceTest {
         Clothes other = closet.get(1);
         given(embeddingStore.findMostSimilar(eq(userId), eq(ClothesCategory.TOP), any(), eq(3))).willReturn(List.of(
                 new ClothesEmbeddingStore.SimilarityHit(top.getId(), 0.8499999998),
-                new ClothesEmbeddingStore.SimilarityHit(other.getId(), 0.5)));
+                new ClothesEmbeddingStore.SimilarityHit(other.getId(), 0.9)));
         given(wearService.statsFor(userId)).willReturn(Map.of(top.getId(),
                 new WearStat(top.getId(), 2, TODAY.minusDays(5))));
 
@@ -209,6 +209,57 @@ class PurchaseCheckServiceTest {
         assertThat(result.similar().get(0).lastWornAt()).isEqualTo(TODAY.minusDays(5));
         assertThat(result.similar().get(1).wearCount()).isZero();
         assertThat(result.similar().get(1).lastWornAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("FR-18: 기준값 미만인 옷은 비슷한 옷 목록에서 빠지고, 기준 이상만 남는다")
+    void similarListKeepsOnlyPiecesAtOrAboveThreshold() {
+        List<Clothes> closet = closet(3, 5, 1);
+        Clothes atThreshold = closet.get(0);
+        Clothes justBelow = closet.get(1);
+        Clothes far = closet.get(2);
+        given(embeddingStore.findMostSimilar(eq(userId), eq(ClothesCategory.TOP), any(), eq(3))).willReturn(List.of(
+                new ClothesEmbeddingStore.SimilarityHit(atThreshold.getId(), 0.85),
+                new ClothesEmbeddingStore.SimilarityHit(justBelow.getId(), 0.849),
+                new ClothesEmbeddingStore.SimilarityHit(far.getId(), 0.02)));
+
+        PurchaseCheckResponse result = service.check(userId, image, null);
+
+        assertThat(result.verdict()).isEqualTo(PurchaseVerdict.SIMILAR);
+        assertThat(result.similar()).extracting(PurchaseCheckResponse.Similar::id)
+                .containsExactly(atThreshold.getId());
+    }
+
+    @Test
+    @DisplayName("FR-18: 같은 카테고리에 기준 이상인 옷이 없으면 비슷한 옷 목록이 비고 판정은 +N 규칙을 따른다")
+    void similarListEmptyWhenAllBelowThreshold() {
+        List<Clothes> closet = closet(2, 5, 1);
+        given(embeddingStore.findMostSimilar(eq(userId), eq(ClothesCategory.TOP), any(), eq(3))).willReturn(List.of(
+                new ClothesEmbeddingStore.SimilarityHit(closet.get(0).getId(), 0.849),
+                new ClothesEmbeddingStore.SimilarityHit(closet.get(1).getId(), 0.03)));
+
+        PurchaseCheckResponse result = service.check(userId, image, null);
+
+        assertThat(result.similar()).isEmpty();
+        assertThat(result.verdict()).isEqualTo(PurchaseVerdict.BUY);
+    }
+
+    @Test
+    @DisplayName("FR-18: 기준 경계 - 0.85 바로 아래는 빠지고 0.85(부동소수 오차 포함) 이상은 남는다")
+    void similarOnlyBoundary() {
+        PurchaseCheckRules rules = new PurchaseCheckRules(0.85, 5);
+        UUID below = UUID.randomUUID();
+        UUID equal = UUID.randomUUID();
+        UUID nearlyEqual = UUID.randomUUID();
+        UUID above = UUID.randomUUID();
+        List<ClothesEmbeddingStore.SimilarityHit> kept = PurchaseCheckService.similarOnly(List.of(
+                new ClothesEmbeddingStore.SimilarityHit(above, 0.8501),
+                new ClothesEmbeddingStore.SimilarityHit(equal, 0.85),
+                new ClothesEmbeddingStore.SimilarityHit(nearlyEqual, 0.8499999998),
+                new ClothesEmbeddingStore.SimilarityHit(below, 0.8499)), rules);
+
+        assertThat(kept).extracting(ClothesEmbeddingStore.SimilarityHit::clothesId)
+                .containsExactly(above, equal, nearlyEqual);
     }
 
     @Test

@@ -111,6 +111,23 @@ class PurchaseResultViewModelTest {
         assertEquals("6개 중 대표", ui.outfitHeaderText)
     }
 
+    @Test
+    fun `no similar clothes from the server leaves no similar rows so the section is hidden`() = runTest(dispatcher) {
+        api.result = sampleResult(plus = 5).copy(similar = emptyList())
+        val ui = onResult().state.value.resultUi!!
+        assertTrue(ui.similar.isEmpty())
+    }
+
+    @Test
+    fun `similar rows follow the server list without app-side threshold`() = runTest(dispatcher) {
+        api.result = sampleResult(verdict = PurchaseVerdict.SIMILAR).copy(
+            similar = listOf(SimilarClothes("c1", "회색 니트", 0.85, 0, null, null))
+        )
+        val ui = onResult().state.value.resultUi!!
+        assertEquals(listOf("c1"), ui.similar.map { it.id })
+        assertEquals("85%", ui.similar.single().similarityText)
+    }
+
     // ---- 살래요 / 안 살래요 ----
 
     @Test
