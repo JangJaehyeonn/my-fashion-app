@@ -129,7 +129,8 @@ public class PurchaseCheckService {
         long t2 = System.nanoTime();
 
         Map<UUID, Clothes> byId = closet.stream().collect(Collectors.toMap(Clothes::getId, Function.identity()));
-        List<PurchaseCheckResponse.Similar> similar = toSimilar(hits, byId, wearService.statsFor(userId));
+        List<PurchaseCheckResponse.Similar> similar = toSimilar(similarOnly(hits, rules), byId,
+                wearService.statsFor(userId));
         PurchaseVerdict verdict = rules.verdict(topSimilarity(similar), addition.plus());
         Integer expectedWears = expectedWears(userId, closet, stats, item.category(), addition.plus());
         long t3 = System.nanoTime();
@@ -195,6 +196,15 @@ public class PurchaseCheckService {
             log.warn("purchase similarity search failed: {}", e.getClass().getSimpleName());
             throw new CustomException(ErrorCode.PURCHASE_CHECK_UNAVAILABLE);
         }
+    }
+
+    /**
+     * FR-18: only closet pieces at or above the similar threshold count as "similar", so pieces below it are left out
+     * of the response (the app shows the section only when the list is not empty) and of the AI context.
+     */
+    static List<ClothesEmbeddingStore.SimilarityHit> similarOnly(List<ClothesEmbeddingStore.SimilarityHit> hits,
+                                                                 PurchaseCheckRules rules) {
+        return hits.stream().filter(hit -> rules.isSimilar(hit.similarity())).toList();
     }
 
     static List<PurchaseCheckResponse.Similar> toSimilar(List<ClothesEmbeddingStore.SimilarityHit> hits,
