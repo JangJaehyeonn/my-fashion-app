@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "items": [
+    {"key": "top-white-shirt", "category": "TOP", "color": "화이트", "name": "화이트 옥스퍼드 셔츠", "fit": "레귤러", "material": "면", "pattern": "무지", "season": "SPRING"},
+    {"key": "top-navy-knit", "category": "TOP", "color": "네이비", "name": "네이비 니트 스웨터", "fit": "레귤러", "material": "울", "pattern": "무지", "season": "FALL"},
+    {"key": "top-gray-tee", "category": "TOP", "color": "그레이", "name": "그레이 반팔 티셔츠", "fit": "오버핏", "material": "면", "pattern": "무지", "season": "SUMMER"},
+    {"key": "bottom-blue-denim", "category": "BOTTOM", "color": "블루", "name": "블루 스트레이트 데님", "fit": "스트레이트", "material": "데님", "pattern": "무지", "season": "SPRING"},
+    {"key": "bottom-beige-slacks", "category": "BOTTOM", "color": "베이지", "name": "베이지 와이드 슬랙스", "fit": "와이드", "material": "폴리에스터", "pattern": "무지", "season": "FALL"},
+    {"key": "outer-black-jacket", "category": "OUTER", "color": "블랙", "name": "블랙 싱글 재킷", "fit": "레귤러", "material": "울", "pattern": "무지", "season": "FALL"},
+    {"key": "shoes-white-sneakers", "category": "SHOES", "color": "화이트", "name": "화이트 스니커즈", "fit": null, "material": "가죽", "pattern": "무지", "season": "SPRING"},
+    {"key": "shoes-brown-loafers", "category": "SHOES", "color": "브라운", "name": "브라운 로퍼", "fit": null, "material": "가죽", "pattern": "무지", "season": "FALL"}
+  ]
+}

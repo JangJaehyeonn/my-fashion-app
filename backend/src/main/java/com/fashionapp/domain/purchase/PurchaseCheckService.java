@@ -80,8 +80,10 @@ public class PurchaseCheckService {
         Judgement judgement = judge("check", userId, closet, item, vector);
         UUID checkId = recordService.open(userId, photo, image.getContentType(), judgement.context().item(),
                 judgement.verdict(), judgement.plus(), price, judgement.costPerWear(price), vector);
+        // FR-32: sample = judged against a closet with sample pieces, so weekly metrics can leave it out
         eventRecorder.record(userId, EventType.PURCHASE_CHECKED,
-                Map.of("verdict", judgement.verdict().name(), "plus", judgement.plus(), "priced", price != null));
+                Map.of("verdict", judgement.verdict().name(), "plus", judgement.plus(), "priced", price != null,
+                        "sample", closet.stream().anyMatch(Clothes::isSampleItem)));
         return judgement.toResponse(checkId, price);
     }
 

@@ -13,6 +13,7 @@ import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.DownloadedImage
 import com.fashionapp.data.repository.ProductPage
 import com.fashionapp.data.repository.ProductPageRepository
+import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.data.repository.WearRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,8 @@ class ClosetViewModel @Inject constructor(
     private val productPageRepository: ProductPageRepository,
     private val closetChanges: ClosetChanges,
     private val wearRepository: WearRepository,
-    private val compressor: UploadImageCompressor
+    private val compressor: UploadImageCompressor,
+    private val sampleClosetRepository: SampleClosetRepository
 ) : ViewModel() {
 
     private val _clothes = MutableStateFlow<List<Clothes>>(emptyList())
@@ -77,6 +79,14 @@ class ClosetViewModel @Inject constructor(
     val laundryCount: StateFlow<Int> =
         _clothes.map { ClosetList.laundryCount(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** FR-32 notice line "샘플 옷 N벌 · 내 옷을 등록하면 지워 주세요"; null (hidden) without sample pieces. */
+    val sampleNotice: StateFlow<String?> =
+        _clothes.map { ClosetList.sampleNotice(ClosetList.sampleCount(it)) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _isDeletingSamples = MutableStateFlow(false)
+    val isDeletingSamples = _isDeletingSamples.asStateFlow()
 
     val countByCategory: StateFlow<Map<ClothesCategory?, Int>> =
         _clothes.map { ClosetList.countByCategory(it) }
@@ -166,6 +176,23 @@ class ClosetViewModel @Inject constructor(
                 }
                 .onFailure { _message.value = "세탁 끝 처리에 실패했어요. 다시 시도해 주세요." }
             _isFinishingLaundry.value = false
+        }
+    }
+
+    /** FR-32 "샘플 지우기": the server removes the sample pieces and their wear records; real pieces stay. */
+    fun deleteSamples() {
+        if (_isDeletingSamples.value || _clothes.value.none { it.isSample }) return
+        viewModelScope.launch {
+            _isDeletingSamples.value = true
+            sampleClosetRepository.delete()
+                .onSuccess { result ->
+                    _clothes.update { list -> list.filterNot { it.isSample } }
+                    _message.value = MSG_SAMPLES_DELETED.format(result.removed)
+                    // Fewer pieces change the combo counts and the summary; other tabs reload too
+                    closetChanges.notifyChanged()
+                }
+                .onFailure { _message.value = MSG_SAMPLES_DELETE_FAILED }
+            _isDeletingSamples.value = false
         }
     }
 
@@ -314,6 +341,11 @@ class ClosetViewModel @Inject constructor(
 
     fun setMessage(message: String) { _message.value = message }
     fun clearMessage() { _message.value = null }
+
+    companion object {
+        const val MSG_SAMPLES_DELETED = "샘플 옷 %d벌을 지웠어요"
+        const val MSG_SAMPLES_DELETE_FAILED = "샘플을 지우지 못했어요. 다시 시도해 주세요."
+    }
 }
 
 /** FR-19: the grid's items and a version that changes only when the user changes the filter or sort. */

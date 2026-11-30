@@ -88,6 +88,8 @@ fun ClosetScreen(
     val laundryCount by viewModel.laundryCount.collectAsState()
     val laundryOnly by viewModel.laundryOnly.collectAsState()
     val isFinishingLaundry by viewModel.isFinishingLaundry.collectAsState()
+    val sampleNotice by viewModel.sampleNotice.collectAsState()
+    val isDeletingSamples by viewModel.isDeletingSamples.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val registerProgress by viewModel.registerProgress.collectAsState()
     val isRegistering = registerProgress != null
@@ -201,6 +203,9 @@ fun ClosetScreen(
                 }
             }
 
+            sampleNotice?.let { notice ->
+                SampleNoticeRow(notice = notice, isDeleting = isDeletingSamples, onDelete = viewModel::deleteSamples)
+            }
             Spacer(Modifier.height(14.dp))
             SummaryRow(summary = summary, onUnwornClick = viewModel::showUnworn)
             Spacer(Modifier.height(12.dp))

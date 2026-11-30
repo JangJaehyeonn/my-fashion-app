@@ -273,6 +273,7 @@ public class ClothesService {
                 .comboCount(comboCount)
                 .status(availability.effectiveStatus(clothes))
                 .available(availability.isAvailable(clothes, null))
+                .sample(clothes.isSampleItem())
                 .build();
     }
 }

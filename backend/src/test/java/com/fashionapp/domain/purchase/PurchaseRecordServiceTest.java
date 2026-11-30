@@ -184,7 +184,7 @@ class PurchaseRecordServiceTest {
         assertThat(check.getTempPhotoKey()).isNull();
         verify(clothesService, never()).registerPurchased(any(), any(), any(), any());
         verify(eventRecorder).record(userId, com.fashionapp.domain.event.EventType.PURCHASE_DECIDED,
-                Map.of("decision", "SKIP", "verdict", check.getVerdict()));
+                Map.of("decision", "SKIP", "verdict", check.getVerdict(), "sample", false));
     }
 
     @Test

@@ -147,7 +147,7 @@ class PurchaseCheckServiceTest {
         PurchaseCheckResponse response = service.check(userId, image, "39000");
 
         verify(eventRecorder).record(userId, com.fashionapp.domain.event.EventType.PURCHASE_CHECKED,
-                Map.of("verdict", response.verdict().name(), "plus", response.plus(), "priced", true));
+                Map.of("verdict", response.verdict().name(), "plus", response.plus(), "priced", true, "sample", false));
     }
 
     @Test

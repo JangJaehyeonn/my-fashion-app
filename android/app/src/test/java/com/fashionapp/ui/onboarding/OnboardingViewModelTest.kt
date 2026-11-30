@@ -12,6 +12,8 @@ import com.fashionapp.data.repository.AuthRepository
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OnboardingGate
+import com.fashionapp.data.repository.SampleClosetRepository
+import com.fashionapp.ui.closet.FakeSampleClosetApi
 import com.fashionapp.ui.navigation.FakeAppOpenStore
 import com.fashionapp.ui.navigation.FakeEventApi
 import com.fashionapp.ui.navigation.MainViewModel
@@ -70,8 +72,12 @@ class OnboardingViewModelTest {
         return events
     }
 
+    private val sampleApi = FakeSampleClosetApi().apply { onCreated = { api.count += 8 } }
+
     private fun TestScope.onboarding(): OnboardingViewModel {
-        val vm = OnboardingViewModel(ClothesRepository(api), closetChanges, gate, FakeCompressor())
+        val vm = OnboardingViewModel(
+            ClothesRepository(api), closetChanges, gate, FakeCompressor(), SampleClosetRepository(sampleApi)
+        )
         advanceUntilIdle()
         return vm
     }
@@ -241,6 +247,68 @@ class OnboardingViewModelTest {
         assertEquals(OnboardingViewModel.MSG_REGISTER_FAILED, vm.state.value.message)
         assertEquals(0, closetChanges.version.value)
         assertTrue(vm.state.value.canPick)
+    }
+
+    // ---- FR-32 sample closet button
+
+    @Test
+    fun `the sample button is usable on an empty closet and disabled while it is being created`() = runTest(dispatcher) {
+        api.count = 0
+        sampleApi.hold = true
+        val vm = onboarding()
+        assertTrue(vm.state.value.canUseSample)
+        assertEquals("샘플 옷장으로 먼저 써보기", vm.state.value.sampleButtonText)
+
+        vm.createSampleCloset()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.isCreatingSample)
+        assertFalse(vm.state.value.canUseSample)
+        assertFalse(vm.state.value.canPick)
+        assertEquals("샘플 옷장을 만드는 중…", vm.state.value.sampleButtonText)
+
+        // A second tap while waiting sends nothing
+        vm.createSampleCloset()
+        vm.registerAll(listOf(photo()))
+        advanceUntilIdle()
+        assertEquals(1, sampleApi.createCalls)
+        assertEquals(0, api.registered)
+
+        sampleApi.release.send(Unit)
+        advanceUntilIdle()
+        val done = vm.state.value
+        assertFalse(done.isCreatingSample)
+        assertEquals(8, done.closetCount)
+        assertTrue(done.isComplete)
+        assertEquals("5/5", done.progressText)
+        assertNull(done.message)
+        // The closet is complete, so the button goes away (no third sample set)
+        assertFalse(done.canUseSample)
+        assertEquals(1, closetChanges.version.value)
+    }
+
+    @Test
+    fun `the sample button is not usable before the closet is loaded or once the closet is complete`() = runTest(dispatcher) {
+        assertFalse(OnboardingState(closetCount = null).canUseSample)
+        assertFalse(OnboardingState(closetCount = 5).canUseSample)
+        assertFalse(OnboardingState(closetCount = 2, upload = OnboardingUpload(1, 2)).canUseSample)
+        assertTrue(OnboardingState(closetCount = 2).canUseSample)
+    }
+
+    @Test
+    fun `a failed sample closet keeps the progress and shows a message`() = runTest(dispatcher) {
+        api.count = 1
+        sampleApi.fail = true
+        val vm = onboarding()
+
+        vm.createSampleCloset()
+        advanceUntilIdle()
+
+        assertEquals("1/5", vm.state.value.progressText)
+        assertFalse(vm.state.value.isCreatingSample)
+        assertEquals(OnboardingViewModel.MSG_SAMPLE_FAILED, vm.state.value.message)
+        assertEquals("샘플 옷장을 만들지 못했어요. 다시 시도해주세요.", vm.state.value.message)
+        assertTrue(vm.state.value.canUseSample)
+        assertEquals(0, closetChanges.version.value)
     }
 }
 

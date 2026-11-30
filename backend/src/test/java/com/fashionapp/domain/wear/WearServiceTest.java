@@ -78,6 +78,26 @@ class WearServiceTest {
     }
 
     @Test
+    @DisplayName("FR-32: 샘플 옷을 입으면 WEAR_LOGGED props에 sample=true, 직접 등록한 옷만이면 false")
+    void wearLogMarksSamplePieces() {
+        UUID real = UUID.randomUUID();
+        UUID sample = UUID.randomUUID();
+        given(clothesRepository.findByUser_IdAndIdIn(eq(userId), anyCollection())).willReturn(List.of(
+                clothes(real, "옷"),
+                Clothes.builder().id(sample).imageUrl("clothes/s.png").category("TOP").sample(true).build()));
+        given(wearRecordRepository.insertIgnoringDuplicate(eq(userId), any(), eq(TODAY), any())).willReturn(1);
+
+        wearService.record(userId, new WearRequest(List.of(real.toString(), sample.toString()), null));
+        verify(eventRecorder).record(userId, com.fashionapp.domain.event.EventType.WEAR_LOGGED,
+                java.util.Map.of("pieces", 2, "inserted", 2, "sample", true));
+
+        owns(real);
+        wearService.record(userId, new WearRequest(List.of(real.toString()), null));
+        verify(eventRecorder).record(userId, com.fashionapp.domain.event.EventType.WEAR_LOGGED,
+                java.util.Map.of("pieces", 1, "inserted", 1, "sample", false));
+    }
+
+    @Test
     @DisplayName("이미 그날 기록된 옷은 저장소가 무시하므로 새로 센 기록은 0이다")
     void duplicateDayIsNotCountedAgain() {
         UUID a = UUID.randomUUID();

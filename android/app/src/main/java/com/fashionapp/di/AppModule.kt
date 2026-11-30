@@ -7,6 +7,7 @@ import com.fashionapp.data.api.DiagnosisApi
 import com.fashionapp.data.api.EventApi
 import com.fashionapp.data.api.OutfitApi
 import com.fashionapp.data.api.PurchaseCheckApi
+import com.fashionapp.data.api.SampleClosetApi
 import com.fashionapp.data.api.VtonApi
 import com.fashionapp.data.api.WearApi
 import dagger.Module
@@ -47,6 +48,11 @@ object AppModule {
     @Singleton
     fun providePurchaseCheckApi(apiClient: ApiClient): PurchaseCheckApi =
         apiClient.retrofit.create(PurchaseCheckApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSampleClosetApi(apiClient: ApiClient): SampleClosetApi =
+        apiClient.retrofit.create(SampleClosetApi::class.java)
 
     @Provides
     @Singleton

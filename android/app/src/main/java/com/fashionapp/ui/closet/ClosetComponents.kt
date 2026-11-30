@@ -73,6 +73,41 @@ internal fun SummaryRow(summary: ClosetSummaryRow, onUnwornClick: () -> Unit) {
     }
 }
 
+// ui-spec 옷장 탭 7 (FR-32): faint notice line + underlined "샘플 지우기" text button on the right
+@Composable
+internal fun SampleNoticeRow(notice: String, isDeleting: Boolean, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 8.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            notice,
+            fontSize = 12.sp,
+            color = WearonColors.SubText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 44.dp)
+                .clickable(enabled = !isDeleting, onClickLabel = "샘플 옷과 착용 기록 지우기", onClick = onDelete)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (isDeleting) "지우는 중…" else "샘플 지우기",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isDeleting) WearonColors.SubText else WearonColors.Ink,
+                textDecoration = TextDecoration.Underline
+            )
+        }
+    }
+}
+
 @Composable
 private fun SummaryCell(label: String, value: String, modifier: Modifier, valueColor: Color = WearonColors.Ink) {
     Column(
@@ -300,6 +335,7 @@ private fun CardBadge(badge: ClothesBadge, modifier: Modifier) {
     when (badge) {
         ClothesBadge.UNCLASSIFIED -> UnclassifiedBadge(modifier)
         ClothesBadge.LAUNDRY -> SmallBadge(badge.label, WearonColors.White, WearonColors.Ink, modifier)
+        ClothesBadge.SAMPLE -> SmallBadge(badge.label, WearonColors.White, WearonColors.SubText, modifier)
         ClothesBadge.UNWORN -> SmallBadge(badge.label, WearonColors.White, WearonColors.Accent, modifier)
         ClothesBadge.NEW -> SmallBadge(badge.label, WearonColors.Ink, Color.White, modifier)
     }
