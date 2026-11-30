@@ -160,7 +160,7 @@ private fun PlusComboBlock(ui: PurchaseResultUi) {
             }
             Spacer(Modifier.width(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("이 옷을 사면 코디가 늘어나요", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+                Text(ui.comboTitle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
                 Text(ui.comboChangeText, fontSize = 14.sp, color = WearonColors.Ink)
                 Text(ui.comboLine, fontSize = 12.sp, color = SubGray)
             }

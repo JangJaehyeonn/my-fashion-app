@@ -35,6 +35,7 @@ data class PurchaseResultUi(
     val attributeChips: List<String>,
     val plusText: String,
     val comboChangeText: String,
+    val comboTitle: String,
     val comboLine: String,
     val costPerWearText: String,
     val hasCostPerWear: Boolean,
@@ -52,7 +53,9 @@ object PurchaseResultFormatter {
     const val DEFAULT_TITLE = "옷"
     const val DEFAULT_OUTFIT_LABEL = "데일리"
     const val MSG_COST_PENDING = "착용 기록이 쌓이면 1회당 가격을 알려드려요"
-    const val MSG_COMBO_UP = "내 옷장 옷과 새로 맞춰 입을 수 있어요"
+    const val TITLE_COMBO_UP = "이 옷을 사면 코디가 늘어나요"
+    const val TITLE_COMBO_SAME = "이 옷으로는 코디가 늘지 않아요"
+    const val MSG_COMBO_UP ="내 옷장 옷과 새로 맞춰 입을 수 있어요"
     const val MSG_COMBO_SAME = "지금 옷장으로는 새 코디가 생기지 않아요"
 
     fun verdictStyle(verdict: PurchaseVerdict): VerdictStyle = when (verdict) {
@@ -70,6 +73,7 @@ object PurchaseResultFormatter {
             attributeChips = attributeChips(result),
             plusText = "+${result.plus}",
             comboChangeText = "지금 ${result.comboCountBefore}개 → ${result.comboCountAfter}개",
+            comboTitle = if (result.plus > 0) TITLE_COMBO_UP else TITLE_COMBO_SAME,
             comboLine = if (result.plus > 0) MSG_COMBO_UP else MSG_COMBO_SAME,
             costPerWearText = costPerWearText(result),
             hasCostPerWear = result.costPerWear != null,

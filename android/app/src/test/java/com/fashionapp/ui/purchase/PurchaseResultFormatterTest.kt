@@ -47,4 +47,15 @@ class PurchaseResultFormatterTest {
         assertEquals(PurchaseResultFormatter.MSG_COMBO_UP, PurchaseResultFormatter.format(sampleResult(plus = 3), emptyMap()).comboLine)
         assertEquals(PurchaseResultFormatter.MSG_COMBO_SAME, PurchaseResultFormatter.format(sampleResult(plus = 0), emptyMap()).comboLine)
     }
+
+    @Test
+    fun `combo title says combos do not grow when plus is zero`() {
+        assertEquals("이 옷으로는 코디가 늘지 않아요", PurchaseResultFormatter.format(sampleResult(plus = 0), emptyMap()).comboTitle)
+    }
+
+    @Test
+    fun `combo title keeps the growing wording when plus is one or more`() {
+        assertEquals("이 옷을 사면 코디가 늘어나요", PurchaseResultFormatter.format(sampleResult(plus = 1), emptyMap()).comboTitle)
+        assertEquals("이 옷을 사면 코디가 늘어나요", PurchaseResultFormatter.format(sampleResult(plus = 3), emptyMap()).comboTitle)
+    }
 }
