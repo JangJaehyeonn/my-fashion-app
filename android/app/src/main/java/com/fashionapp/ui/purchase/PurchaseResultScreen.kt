@@ -176,16 +176,8 @@ private fun PlusComboBlock(ui: PurchaseResultUi) {
 
 @Composable
 private fun VerdictCard(style: VerdictStyle, headline: String?, reasons: List<String>) {
-    val (background, textColor) = when (style.card) {
-        VerdictCardTone.BEIGE -> WearonColors.Beige to WearonColors.Ink
-        VerdictCardTone.INK -> WearonColors.Ink to WearonColors.White
-        VerdictCardTone.WHITE -> WearonColors.White to WearonColors.Ink
-    }
-    val (badgeBackground, badgeText) = when (style.badge) {
-        VerdictBadgeTone.BROWN -> WearonColors.Accent to WearonColors.White
-        VerdictBadgeTone.WHITE -> WearonColors.White to WearonColors.Ink
-        VerdictBadgeTone.LIGHT_BEIGE -> WearonColors.Beige to WearonColors.Ink
-    }
+    val (background, textColor) = VerdictColors.card(style.card)
+    val (badgeBackground, badgeText) = VerdictColors.badge(style.badge)
     val outline = if (style.card == VerdictCardTone.WHITE) Modifier.border(1.dp, WearonColors.Line, WearonShapes.Card) else Modifier
     Column(
         Modifier.fillMaxWidth().clip(WearonShapes.Card).background(background).then(outline).padding(16.dp),

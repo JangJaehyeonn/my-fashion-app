@@ -1,6 +1,7 @@
 package com.fashionapp.ui.navigation
 
 import com.fashionapp.data.api.EventApi
+import com.fashionapp.data.model.ResultSharedRequest
 import com.fashionapp.data.datastore.AppOpenStore
 import com.fashionapp.data.model.ApiResponse
 import com.fashionapp.data.repository.AppOpenReporter
@@ -100,9 +101,17 @@ internal class FakeEventApi : EventApi {
     var calls = 0
     var fail = false
 
+    val shared = mutableListOf<ResultSharedRequest>()
+
     override suspend fun appOpened(): ApiResponse<Unit> {
         calls++
         if (fail) throw RuntimeException("network")
+        return ApiResponse(true, null, null)
+    }
+
+    override suspend fun resultShared(body: ResultSharedRequest): ApiResponse<Unit> {
+        if (fail) throw RuntimeException("network")
+        shared += body
         return ApiResponse(true, null, null)
     }
 }

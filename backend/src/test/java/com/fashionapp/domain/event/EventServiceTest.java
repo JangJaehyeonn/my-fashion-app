@@ -76,4 +76,21 @@ class EventServiceTest {
 
         verify(repository).deleteAllByUserId(userId);
     }
+
+    @Test
+    @DisplayName("결과 공유는 RESULT_SHARED에 verdict와 plus만 넘긴다")
+    void resultSharedRecordsVerdictAndPlus() {
+        service.resultShared(userId, new ResultSharedRequest("similar", 2));
+
+        verify(recorder).record(userId, EventType.RESULT_SHARED, java.util.Map.of("verdict", "SIMILAR", "plus", 2));
+    }
+
+    @Test
+    @DisplayName("모르는 판정·음수 plus·빈 본문은 props에서 빠진다")
+    void resultSharedDropsInvalidValues() {
+        service.resultShared(userId, new ResultSharedRequest("GREAT", -1));
+        service.resultShared(userId, null);
+
+        verify(recorder, org.mockito.Mockito.times(2)).record(userId, EventType.RESULT_SHARED, java.util.Map.of());
+    }
 }

@@ -107,6 +107,27 @@ class EventIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("결과 공유는 RESULT_SHARED로 남고 props에는 verdict와 plus만 있다")
+    void resultSharedKeepsVerdictAndPlusOnly() throws Exception {
+        mockMvc.perform(post("/api/events/result-shared").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"verdict\":\"BUY\",\"plus\":4,\"nickname\":\"이벤트기록\"}"))
+                .andExpect(status().isOk());
+
+        List<EventLog> events = events();
+        assertThat(events).extracting(EventLog::getType).containsExactly("RESULT_SHARED");
+        assertThat(events.get(0).getProps()).contains("\"plus\"", "\"verdict\"", "BUY")
+                .doesNotContain("nickname", "이벤트기록");
+    }
+
+    @Test
+    @DisplayName("결과 공유 기록은 로그인이 필요하다")
+    void resultSharedRequiresLogin() throws Exception {
+        mockMvc.perform(post("/api/events/result-shared").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"verdict\":\"BUY\",\"plus\":4}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("앱 열기는 로그인이 필요하다")
     void appOpenRequiresLogin() throws Exception {
         mockMvc.perform(post("/api/events/app-open")).andExpect(status().isUnauthorized());

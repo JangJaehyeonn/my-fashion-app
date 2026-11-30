@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,6 +23,15 @@ public class EventController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<Void>> appOpen(@CurrentUser UserPrincipal userPrincipal) {
         eventService.appOpened(userPrincipal.getId());
+        return ResponseEntity.ok(ApiResponse.success());
+    }
+
+    /** FR-33 RESULT_SHARED: verdict and plus only, always 200 (recording is best-effort). */
+    @PostMapping("/result-shared")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<Void>> resultShared(@CurrentUser UserPrincipal userPrincipal,
+                                                          @RequestBody(required = false) ResultSharedRequest request) {
+        eventService.resultShared(userPrincipal.getId(), request);
         return ResponseEntity.ok(ApiResponse.success());
     }
 }
