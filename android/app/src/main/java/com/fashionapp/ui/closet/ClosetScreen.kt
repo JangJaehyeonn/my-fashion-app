@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,8 +41,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +78,8 @@ fun ClosetScreen(
     viewModel: ClosetViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val clothes by viewModel.filteredClothes.collectAsState()
+    val grid by viewModel.grid.collectAsState()
+    val clothes = grid.items
     val counts by viewModel.countByCategory.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val sort by viewModel.sort.collectAsState()
@@ -94,6 +98,17 @@ fun ClosetScreen(
     var showAddMenu by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var deleteTarget by remember { mutableStateOf<Clothes?>(null) }
+
+    // FR-19: back to the first row when the filter or sort changes; data refreshes keep the position.
+    // The handled version is saved so coming back from the detail screen does not jump to the top.
+    val gridState = rememberLazyGridState()
+    var handledScrollVersion by rememberSaveable { mutableIntStateOf(grid.scrollToTopVersion) }
+    LaunchedEffect(grid.scrollToTopVersion) {
+        if (grid.scrollToTopVersion != handledScrollVersion) {
+            handledScrollVersion = grid.scrollToTopVersion
+            gridState.scrollToItem(0)
+        }
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
@@ -246,6 +261,7 @@ fun ClosetScreen(
                 clothes.isEmpty() -> EmptyCloset(isFiltered = selectedCategory != null)
                 else -> LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
+                    state = gridState,
                     // 좌우 여백과 간격을 줄여 사진을 최대한 크게 (쇼핑몰 상품 그리드 느낌)
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
