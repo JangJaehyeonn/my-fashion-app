@@ -1,6 +1,5 @@
 package com.fashionapp.ui.mypage
 
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +19,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -63,11 +68,22 @@ fun CommuteSettingsScreen(
     val isSaving by viewModel.isSaving.collectAsState()
     val message by viewModel.message.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
+    // FR-20: in-app themed picker instead of the system dialog (teal, English CANCEL/OK)
+    var picking by remember { mutableStateOf<TimePick?>(null) }
 
     fun pickTime(initial: LocalTime, onPicked: (LocalTime) -> Unit) {
-        TimePickerDialog(context, { _, hour, minute -> onPicked(LocalTime.of(hour, minute)) }, initial.hour, initial.minute, true)
-            .show()
+        picking = TimePick(initial, onPicked)
+    }
+
+    picking?.let { pick ->
+        WearonTimePickerDialog(
+            initial = pick.initial,
+            onDismiss = { picking = null },
+            onConfirm = { time ->
+                picking = null
+                pick.onPicked(time)
+            }
+        )
     }
 
     LaunchedEffect(message) {
@@ -171,6 +187,54 @@ fun CommuteSettingsScreen(
         }
     }
 }
+
+private class TimePick(val initial: LocalTime, val onPicked: (LocalTime) -> Unit)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WearonTimePickerDialog(initial: LocalTime, onDismiss: () -> Unit, onConfirm: (LocalTime) -> Unit) {
+    val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = WearonColors.White,
+        shape = WearonShapes.Card,
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(LocalTime.of(state.hour, state.minute)) },
+                modifier = Modifier.heightIn(min = 44.dp)
+            ) {
+                Text("확인", fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text("취소", color = WearonColors.SubText)
+            }
+        },
+        text = {
+            TimePicker(state = state, colors = wearonTimePickerColors())
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun wearonTimePickerColors() = TimePickerDefaults.colors(
+    clockDialColor = WearonColors.Beige,
+    clockDialSelectedContentColor = WearonColors.White,
+    clockDialUnselectedContentColor = WearonColors.Ink,
+    selectorColor = WearonColors.Ink,
+    containerColor = WearonColors.White,
+    periodSelectorBorderColor = WearonColors.Line,
+    periodSelectorSelectedContainerColor = WearonColors.Beige,
+    periodSelectorUnselectedContainerColor = WearonColors.White,
+    periodSelectorSelectedContentColor = WearonColors.Ink,
+    periodSelectorUnselectedContentColor = WearonColors.SubText,
+    timeSelectorSelectedContainerColor = WearonColors.Ink,
+    timeSelectorUnselectedContainerColor = WearonColors.Beige,
+    timeSelectorSelectedContentColor = WearonColors.White,
+    timeSelectorUnselectedContentColor = WearonColors.Ink
+)
 
 @Composable
 private fun TimeRow(label: String, value: String, onClick: () -> Unit) {

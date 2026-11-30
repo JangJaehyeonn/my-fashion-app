@@ -199,8 +199,8 @@ fun MyPageScreen(
             } else {
                 ProfileHeader(
                     nickname = profile?.nickname ?: "사용자",
-                    // 아이디 가입 사용자는 이메일이 없어 아이디를 대신 표시
-                    email = profile?.email ?: profile?.loginId?.let { "@$it" }.orEmpty(),
+                    // FR-20 ui-spec: login method (아이디 로그인 / Google / Kakao) under the nickname
+                    loginMethod = LoginMethodLabel.of(profile?.provider),
                     profileImageUrl = profile?.profileImageUrl
                 )
                 Spacer(Modifier.height(20.dp))
@@ -277,7 +277,7 @@ fun MyPageScreen(
 }
 
 @Composable
-private fun ProfileHeader(nickname: String, email: String, profileImageUrl: String?) {
+private fun ProfileHeader(nickname: String, loginMethod: String, profileImageUrl: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (profileImageUrl != null) {
             AsyncImage(
@@ -297,8 +297,8 @@ private fun ProfileHeader(nickname: String, email: String, profileImageUrl: Stri
         Spacer(Modifier.width(14.dp))
         Column {
             Text(nickname, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
-            if (email.isNotBlank()) {
-                Text(email, fontSize = 13.sp, color = WearonColors.SubText)
+            if (loginMethod.isNotBlank()) {
+                Text(loginMethod, fontSize = 13.sp, color = WearonColors.SubText)
             }
         }
     }
