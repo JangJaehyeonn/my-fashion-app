@@ -9,6 +9,7 @@ import com.fashionapp.data.model.ClothesSeason
 import com.fashionapp.data.model.PurchaseAttributesRequest
 import com.fashionapp.data.model.PurchaseCheckResult
 import com.fashionapp.data.model.PurchaseItem
+import com.fashionapp.data.model.ResultSharedRequest
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.CompressedPhoto
@@ -17,6 +18,7 @@ import com.fashionapp.data.repository.HandoffGarment
 import com.fashionapp.data.repository.ProductImageSource
 import com.fashionapp.data.repository.ProductPage
 import com.fashionapp.data.repository.PurchaseCheckRepository
+import com.fashionapp.data.repository.ResultShareReporter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -69,12 +71,15 @@ data class PurchaseCheckState(
     /** FR-18: the clothes registered by BUY, shown on the done step. */
     val registered: Clothes? = null,
     /** FR-18: the photo was handed to the fitting screen, which should open now. */
-    val openFitting: Boolean = false
+    val openFitting: Boolean = false,
+    /** FR-33: the card to render and hand to the share sheet now; cleared once the sheet opened or failed. */
+    val shareCard: ShareCardContent? = null
 ) {
     val price: Long? get() = priceText.toLongOrNull()?.takeIf { it > 0 }
     val canCompare: Boolean get() = stage == PurchaseStage.CONFIRM && photo != null && !isPreparing
     val isBusy: Boolean get() = isDeciding || isRechecking
     val canDecide: Boolean get() = stage == PurchaseStage.RESULT && result != null && !isBusy && !expired
+    val canShare: Boolean get() = stage == PurchaseStage.RESULT && result != null && shareCard == null
     val resultUi: PurchaseResultUi? get() = result?.let { PurchaseResultFormatter.format(it, closetPhotos) }
 
     /** Done step: "만들 수 있는 코디가 B개가 됐어요" with B from the server. */
@@ -118,7 +123,8 @@ class PurchaseCheckViewModel @Inject constructor(
     private val productImageSource: ProductImageSource,
     private val clothesRepository: ClothesRepository,
     private val closetChanges: ClosetChanges,
-    private val garmentHandoff: FittingGarmentHandoff
+    private val garmentHandoff: FittingGarmentHandoff,
+    private val shareReporter: ResultShareReporter
 ) : ViewModel() {
 
     private val source: PurchaseSource = savedStateHandle.get<String>(ARG_SOURCE)
@@ -328,6 +334,26 @@ class PurchaseCheckViewModel @Inject constructor(
 
     fun onFittingOpened() = _state.update { it.copy(openFitting = false) }
 
+    // ---- share (FR-33) ----
+
+    /** 결과 공유: prepares the card content; the screen renders it on the device and opens the share sheet. */
+    fun share() {
+        val current = _state.value
+        val result = current.result ?: return
+        if (!current.canShare) return
+        _state.update { it.copy(shareCard = ShareCardFormatter.from(result)) }
+    }
+
+    /** The share sheet opened: records RESULT_SHARED with verdict and plus only. */
+    fun onShareSheetOpened() {
+        val result = _state.value.result
+        _state.update { it.copy(shareCard = null) }
+        if (result != null) viewModelScope.launch { shareReporter.report(ResultSharedRequest.of(result)) }
+    }
+
+    /** The card could not be drawn or no app can receive it: nothing is recorded. */
+    fun onShareFailed() = _state.update { it.copy(shareCard = null, errorMessage = MSG_SHARE_FAILED) }
+
     private fun onActionFailed(e: Throwable, fallback: String) {
         val expired = PurchaseErrors.isExpired(e)
         _state.update {
@@ -373,5 +399,6 @@ class PurchaseCheckViewModel @Inject constructor(
         const val MSG_CHECK_FAILED = "비교하지 못했어요. 잠시 후 다시 시도해 주세요."
         const val MSG_DECIDE_FAILED = "결정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
         const val MSG_RECHECK_FAILED = "다시 판정하지 못했어요. 잠시 후 다시 시도해 주세요."
+        const val MSG_SHARE_FAILED = "공유하지 못했어요. 잠시 후 다시 시도해 주세요."
     }
 }

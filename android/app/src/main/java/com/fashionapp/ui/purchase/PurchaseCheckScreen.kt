@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.fashionapp.data.repository.CompressedPhoto
@@ -112,6 +115,8 @@ fun PurchaseCheckScreen(
         }
     }
 
+    ShareCardEffect(state, viewModel)
+
     BackHandler(onBack = onClose)
 
     Scaffold(
@@ -120,7 +125,11 @@ fun PurchaseCheckScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            TopBar(onClose)
+            TopBar(
+                onBack = onClose,
+                onShare = viewModel::share.takeIf { state.stage == PurchaseStage.RESULT },
+                shareEnabled = state.canShare
+            )
             when (state.stage) {
                 PurchaseStage.PICKING -> PickingStep(state, launchPicker)
                 PurchaseStage.URL_INPUT -> ProductUrlStep(state, viewModel)
@@ -179,8 +188,25 @@ private fun rememberPhotoPicker(source: PurchaseSource, viewModel: PurchaseCheck
     }
 }
 
+/** FR-33: renders the pending card off the main thread and opens the share sheet. */
 @Composable
-private fun TopBar(onBack: () -> Unit) {
+private fun ShareCardEffect(state: PurchaseCheckState, viewModel: PurchaseCheckViewModel) {
+    val context = LocalContext.current
+    val card = state.shareCard
+    LaunchedEffect(card) {
+        if (card == null) return@LaunchedEffect
+        val photo = state.photo?.jpeg
+        val opened = runCatching {
+            val uri = withContext(Dispatchers.Default) { ShareCardRenderer.save(context, card, photo) }
+            context.startActivity(ShareCardRenderer.shareIntent(uri))
+        }.isSuccess
+        if (opened) viewModel.onShareSheetOpened() else viewModel.onShareFailed()
+    }
+}
+
+/** [onShare] is non-null on the result step only (FR-33 결과 공유). */
+@Composable
+private fun TopBar(onBack: () -> Unit, onShare: (() -> Unit)?, shareEnabled: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -188,7 +214,13 @@ private fun TopBar(onBack: () -> Unit) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로", tint = WearonColors.Ink)
         }
-        Text("살까 말까", fontSize = 18.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
+        Text("살까 말까", fontSize = 18.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink,
+            modifier = Modifier.weight(1f))
+        if (onShare != null) {
+            IconButton(onClick = onShare, enabled = shareEnabled, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Default.Share, contentDescription = "결과 공유", tint = WearonColors.Ink)
+            }
+        }
     }
 }
 

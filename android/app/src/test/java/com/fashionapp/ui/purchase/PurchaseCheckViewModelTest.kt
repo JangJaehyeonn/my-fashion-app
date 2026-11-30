@@ -5,6 +5,8 @@ import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.FittingGarmentHandoff
 import com.fashionapp.data.repository.PurchaseCheckRepository
+import com.fashionapp.data.repository.ResultShareReporter
+import com.fashionapp.ui.navigation.FakeEventApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -32,6 +34,7 @@ class PurchaseCheckViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val api = FakePurchaseCheckApi()
+    private val eventApi = FakeEventApi()
     private val compressor = FakeCompressor()
     private val products = FakeProductImageSource()
     private val original = "camera-original".toByteArray()
@@ -48,7 +51,8 @@ class PurchaseCheckViewModelTest {
         products,
         ClothesRepository(FakeClothesApi()),
         ClosetChanges(),
-        FittingGarmentHandoff()
+        FittingGarmentHandoff(),
+        ResultShareReporter(eventApi)
     )
 
     private fun TestScope.confirmed(source: PurchaseSource): PurchaseCheckViewModel {

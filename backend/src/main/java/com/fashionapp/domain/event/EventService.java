@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 /** FR-14: the daily app-open event, account deletion of events and the 1-year retention. */
@@ -38,6 +39,11 @@ public class EventService {
             return;
         }
         recorder.record(userId, EventType.APP_OPENED);
+    }
+
+    /** FR-33: the app opened the share sheet for a result card. props carry verdict and plus only. */
+    public void resultShared(UUID userId, ResultSharedRequest request) {
+        recorder.record(userId, EventType.RESULT_SHARED, request == null ? Map.of() : request.props());
     }
 
     /** Account deletion, inside its DB transaction. */

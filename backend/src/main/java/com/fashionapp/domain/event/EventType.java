@@ -12,5 +12,7 @@ public enum EventType {
     APP_OPENED,
     // FR-32 sample closet created / removed (props: piece and wear counts only)
     SAMPLE_CLOSET_ADDED,
-    SAMPLE_CLOSET_REMOVED
+    SAMPLE_CLOSET_REMOVED,
+    // FR-33 the app opened the share sheet for a purchase check result card (props: verdict, plus only)
+    RESULT_SHARED
 }

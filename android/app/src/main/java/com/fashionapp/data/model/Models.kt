@@ -291,6 +291,13 @@ enum class PurchaseVerdict(val label: String) {
     BUY("사요"), THINK("고민해보세요"), SIMILAR("비슷한 게 있어요")
 }
 
+// FR-33: POST /api/events/result-shared body. Only the verdict and +N, never names, prices or photos.
+data class ResultSharedRequest(val verdict: String?, val plus: Int) {
+    companion object {
+        fun of(result: PurchaseCheckResult) = ResultSharedRequest(result.verdict?.name, result.plus)
+    }
+}
+
 // FR-12: what the user did with a purchase check
 enum class PurchaseDecision {
     BOUGHT, SKIPPED, UNDECIDED
