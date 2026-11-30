@@ -41,6 +41,20 @@ def sample() -> list[wr.Event]:
     return events
 
 
+def test_sample_closet_events_are_left_out_of_wear_and_verdicts() -> None:
+    events = sample() + [
+        ev("b", "WEAR_LOGGED", day(5), pieces=2, inserted=2, sample=True),
+        ev("b", "PURCHASE_CHECKED", day(5), verdict="BUY", plus=4, sample=True),
+        ev("b", "PURCHASE_DECIDED", day(5), decision="BUY", verdict="BUY", sample=True),
+    ]
+    m = wr.compute(events, WEEK, NOW)
+    base = wr.compute(sample(), WEEK, NOW)
+
+    assert m.checks == base.checks
+    assert m.verdict_rows == base.verdict_rows
+    assert m.wear_users.part == base.wear_users.part
+
+
 def test_metrics_from_sample() -> None:
     m = wr.compute(sample(), WEEK, NOW)
 

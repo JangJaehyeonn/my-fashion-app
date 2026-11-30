@@ -45,7 +45,8 @@ public class WearService {
         Set<UUID> ids = parseIds(request.getClothesIds());
         LocalDate today = WearCalendar.today(clock);
         LocalDate day = parseDate(request.getDate(), today);
-        if (clothesRepository.findByUser_IdAndIdIn(userId, ids).size() != ids.size()) {
+        List<Clothes> owned = clothesRepository.findByUser_IdAndIdIn(userId, ids);
+        if (owned.size() != ids.size()) {
             throw new CustomException(ErrorCode.INVALID_WEAR_CLOTHES);
         }
         LocalDateTime now = LocalDateTime.now(clock);
@@ -53,8 +54,11 @@ public class WearService {
         for (UUID id : ids) {
             inserted += wearRecordRepository.insertIgnoringDuplicate(userId, id, day, now);
         }
-        // FR-14: counts only (no clothes ids or date); written after this transaction commits
-        eventRecorder.record(userId, EventType.WEAR_LOGGED, Map.of("pieces", ids.size(), "inserted", inserted));
+        // FR-14: counts only (no clothes ids or date); written after this transaction commits.
+        // FR-32: sample = a sample piece was worn, so weekly metrics can leave it out
+        boolean sample = owned.stream().anyMatch(Clothes::isSampleItem);
+        eventRecorder.record(userId, EventType.WEAR_LOGGED,
+                Map.of("pieces", ids.size(), "inserted", inserted, "sample", sample));
         return new WearRecordResponse(day, inserted);
     }
 

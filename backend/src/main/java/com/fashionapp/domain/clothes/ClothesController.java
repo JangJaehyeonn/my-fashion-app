@@ -19,6 +19,7 @@ import java.util.UUID;
 public class ClothesController {
 
     private final ClothesService clothesService;
+    private final SampleClosetService sampleClosetService;
 
     @PostMapping
     @PreAuthorize("isAuthenticated()")
@@ -41,6 +42,22 @@ public class ClothesController {
     public ResponseEntity<ApiResponse<ClosetSummaryResponse>> getSummary(
             @CurrentUser UserPrincipal userPrincipal) {
         return ResponseEntity.ok(ApiResponse.success(clothesService.getSummary(userPrincipal.getId())));
+    }
+
+    // FR-32: creates the 8 sample pieces once; a second call changes nothing (created = false)
+    @PostMapping("/sample")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<SampleClosetResponse>> createSampleCloset(
+            @CurrentUser UserPrincipal userPrincipal) {
+        return ResponseEntity.ok(ApiResponse.success(sampleClosetService.create(userPrincipal.getId())));
+    }
+
+    // FR-32 "샘플 지우기": removes the sample pieces and their wear records only. Literal path wins over /{id}.
+    @DeleteMapping("/sample")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<SampleClosetResponse>> deleteSampleCloset(
+            @CurrentUser UserPrincipal userPrincipal) {
+        return ResponseEntity.ok(ApiResponse.success(sampleClosetService.delete(userPrincipal.getId())));
     }
 
     // FR-27: several pieces at once. Declared before /{id} for readability; the literal path wins either way.

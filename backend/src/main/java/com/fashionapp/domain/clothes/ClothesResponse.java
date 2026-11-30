@@ -1,6 +1,7 @@
 package com.fashionapp.domain.clothes;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -39,4 +40,7 @@ public class ClothesResponse {
     // (AVAILABLE, not on wear cooldown, classified). Pieces just registered have no wears, so no cooldown.
     private ClothesStatus status;
     private boolean available;
+    // FR-32: piece from the sample closet (clothes.is_sample). Always false for real pieces.
+    @JsonProperty("isSample")
+    private boolean sample;
 }

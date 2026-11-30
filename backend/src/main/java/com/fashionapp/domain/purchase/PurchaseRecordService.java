@@ -135,8 +135,10 @@ public class PurchaseRecordService {
         }
         PurchaseDecisionResponse response = choice == PurchaseDecisionRequest.Choice.BUY
                 ? buy(userId, check) : skip(userId, check);
+        // FR-32: sample = decided while the closet has sample pieces, so weekly metrics can leave it out
         eventRecorder.record(userId, EventType.PURCHASE_DECIDED,
-                Map.of("decision", choice.name(), "verdict", String.valueOf(check.getVerdict())));
+                Map.of("decision", choice.name(), "verdict", String.valueOf(check.getVerdict()),
+                        "sample", clothesRepository.existsByUser_IdAndSampleTrue(userId)));
         return response;
     }
 

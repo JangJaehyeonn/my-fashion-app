@@ -61,11 +61,23 @@ public class Clothes {
     // FR-27: for LAUNDRY, the moment it counts as AVAILABLE again. Null for AVAILABLE.
     private LocalDateTime statusUntil;
 
+    // FR-32: piece from the sample closet (nullable; null = a real piece for rows before FR-32). Read through isSampleItem.
+    @Column(name = "is_sample")
+    private Boolean sample;
+
     @PrePersist
     void defaultStatus() {
         if (status == null) {
             status = ClothesStatus.AVAILABLE.name();
         }
+        if (sample == null) {
+            sample = false;
+        }
+    }
+
+    /** FR-32: true only for pieces created by the sample closet. */
+    public boolean isSampleItem() {
+        return Boolean.TRUE.equals(sample);
     }
 
     /** FR-27 status change. {@code until} is kept only for LAUNDRY. */

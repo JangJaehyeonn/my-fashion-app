@@ -84,6 +84,11 @@ def in_range(event: Event, start: datetime, end: datetime) -> bool:
     return start <= event.at < end
 
 
+def is_sample(event: Event) -> bool:
+    """FR-32: wears and purchase checks/decisions made with the sample closet (props sample = true)."""
+    return event.props.get("sample") is True
+
+
 def first_signups(events: Iterable[Event], start: datetime, end: datetime) -> dict[str, datetime]:
     """User id → signup time, for users who signed up in [start, end)."""
     signups: dict[str, datetime] = {}
@@ -139,9 +144,11 @@ def compute(events: Sequence[Event], week_start: date, now: datetime) -> WeeklyM
     week_events = [e for e in events if in_range(e, start, end)]
     signups = first_signups(events, start, end)
     active = {e.user_id for e in week_events}
-    wear = {e.user_id for e in week_events if e.type == "WEAR_LOGGED"}
+    # Sample-closet wears and checks still count as activity, but not as real wears or purchase decisions
+    real_events = [e for e in week_events if not is_sample(e)]
+    wear = {e.user_id for e in real_events if e.type == "WEAR_LOGGED"}
     pending = sum(1 for joined in signups.values() if joined + timedelta(days=COHORT_DAYS) > now)
-    rows = verdict_rows(week_events)
+    rows = verdict_rows(real_events)
     return WeeklyMetrics(
         week_start=week_start,
         signups=len(signups),

@@ -18,6 +18,10 @@ public interface ClothesRepository extends JpaRepository<Clothes, UUID> {
     // FR-10: only the user's own clothes among the ids (ownership check)
     List<Clothes> findByUser_IdAndIdIn(UUID userId, Collection<UUID> ids);
 
+    // FR-32 sample closet: the user's sample pieces (is_sample = true)
+    List<Clothes> findByUser_IdAndSampleTrue(UUID userId);
+    boolean existsByUser_IdAndSampleTrue(UUID userId);
+
     // FR-08 재분류 백필: 새 속성(fit·material·pattern·season)이 모두 비어 있는 옷을 id 순으로 (keyset 페이지)
     @Query("select e from Clothes e where e.fit is null and e.material is null and e.pattern is null "
             + "and e.season is null and e.id > :afterId order by e.id")
