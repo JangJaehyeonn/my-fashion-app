@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -88,7 +91,7 @@ fun LoginScreen(
             .padding(horizontal = 32.dp, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text = "👗", fontSize = 56.sp)
+        Icon(Icons.Default.Checkroom, contentDescription = null, tint = WearonColors.Ink, modifier = Modifier.size(56.dp))
         Spacer(modifier = Modifier.height(12.dp))
         Text(text = "Wearon", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
         Text(
@@ -172,7 +175,7 @@ fun LoginScreen(
                 contentColor = Color(0xFF1A1A1A)
             )
         ) {
-            Text(text = "🔵  Google로 계속하기", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = "Google로 계속하기", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -190,7 +193,7 @@ fun LoginScreen(
                 contentColor = Color(0xFF1A1A1A)
             )
         ) {
-            Text(text = "💬  카카오로 계속하기", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = "카카오로 계속하기", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

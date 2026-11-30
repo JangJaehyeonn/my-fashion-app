@@ -54,7 +54,16 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Dehaze
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.Umbrella
+import androidx.compose.material.icons.filled.WbCloudy
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -346,12 +355,22 @@ private fun CurrentWeatherRow(
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "${weatherEmoji(weather.condition)} ${weather.condition}",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = WearonColors.Ink
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // ui-spec: no emoji. The condition text next to the icon already describes it.
+                        Icon(
+                            weatherIcon(weather.condition),
+                            contentDescription = null,
+                            tint = WearonColors.Ink,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            weather.condition,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = WearonColors.Ink
+                        )
+                    }
                     Text(
                         "습도 ${weather.humidity}% · 바람 ${"%.1f".format(weather.windSpeed)}m/s",
                         fontSize = 12.sp,
@@ -625,7 +644,7 @@ private fun ClosetEmptyCard(onGoToCloset: () -> Unit, modifier: Modifier = Modif
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("👕", fontSize = 36.sp)
+        Icon(Icons.Default.Checkroom, contentDescription = null, tint = WearonColors.Ink, modifier = Modifier.size(36.dp))
         Spacer(Modifier.height(12.dp))
         Text(
             "옷장에 옷을 등록하면\n내 옷으로 코디를 추천해드려요",
@@ -666,12 +685,12 @@ private fun PagerDots(count: Int, current: Int) {
     }
 }
 
-private fun weatherEmoji(condition: String) = when (condition) {
-    "맑음" -> "☀️"
-    "구름많음" -> "☁️"
-    "비" -> "🌧️"
-    "천둥번개" -> "⛈️"
-    "눈" -> "❄️"
-    "안개", "황사" -> "🌫️"
-    else -> "🌤️"
+private fun weatherIcon(condition: String): ImageVector = when (condition) {
+    "맑음" -> Icons.Default.WbSunny
+    "구름많음" -> Icons.Default.Cloud
+    "비" -> Icons.Default.Umbrella
+    "천둥번개" -> Icons.Default.Thunderstorm
+    "눈" -> Icons.Default.AcUnit
+    "안개", "황사" -> Icons.Default.Dehaze
+    else -> Icons.Default.WbCloudy
 }
