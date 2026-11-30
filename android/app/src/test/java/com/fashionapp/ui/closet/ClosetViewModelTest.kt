@@ -72,6 +72,7 @@ class ClosetViewModelTest {
         )
         // WhileSubscribed state flows only compute while collected
         vm.filteredClothes.launchIn(backgroundScope)
+        vm.grid.launchIn(backgroundScope)
         vm.summary.launchIn(backgroundScope)
         vm.countByCategory.launchIn(backgroundScope)
         advanceUntilIdle()
@@ -263,6 +264,65 @@ class ClosetViewModelTest {
         assertEquals("세탁 끝 처리에 실패했어요. 다시 시도해 주세요.", vm.message.value)
     }
 
+
+    private fun ClosetViewModel.scrollVersion() = grid.value.scrollToTopVersion
+
+    @Test
+    fun `changing a chip, the sort or tapping 잘 안 입는 옷 asks the grid to scroll to the top`() = runTest(dispatcher) {
+        val vm = withLaundry()
+        assertEquals(0, vm.scrollVersion())
+
+        vm.selectCategory(ClothesCategory.TOP)
+        advanceUntilIdle()
+        assertEquals(1, vm.scrollVersion())
+        // The new list and the new version arrive together
+        assertEquals(listOf("knit", "shirt"), vm.ids())
+
+        vm.selectSort(ClosetSort.RECENT)
+        advanceUntilIdle()
+        assertEquals(2, vm.scrollVersion())
+
+        vm.showLaundry()
+        advanceUntilIdle()
+        assertEquals(3, vm.scrollVersion())
+
+        vm.showUnworn()
+        advanceUntilIdle()
+        assertEquals(4, vm.scrollVersion())
+    }
+
+    @Test
+    fun `tapping the same filter again or refreshing the data keeps the scroll position`() = runTest(dispatcher) {
+        val vm = withLaundry()
+        vm.selectCategory(ClothesCategory.TOP)
+        advanceUntilIdle()
+        val version = vm.scrollVersion()
+
+        vm.selectCategory(ClothesCategory.TOP)
+        vm.selectSort(ClosetSort.MOST_COMBOS)
+        advanceUntilIdle()
+        assertEquals(version, vm.scrollVersion())
+
+        vm.showLaundry()
+        advanceUntilIdle()
+        vm.showLaundry()
+        advanceUntilIdle()
+        assertEquals(version + 1, vm.scrollVersion())
+
+        vm.showUnworn()
+        advanceUntilIdle()
+        vm.showUnworn()
+        advanceUntilIdle()
+        assertEquals(version + 2, vm.scrollVersion())
+
+        // Data-only refreshes: reload, 살래요 elsewhere, a new piece on the server
+        clothesApi.clothes = clothesApi.clothes + piece("coat", ClothesCategory.OUTER, combos = 1, wears = 0, lastWorn = null, created = "2026-11-25T10:00:00")
+        vm.loadClothes()
+        closetChanges.notifyChanged()
+        advanceUntilIdle()
+        assertEquals(version + 2, vm.scrollVersion())
+        assertTrue("coat" in vm.ids())
+    }
     @Test
     fun `finishing with nothing in the laundry sends nothing`() = runTest(dispatcher) {
         val vm = loaded()

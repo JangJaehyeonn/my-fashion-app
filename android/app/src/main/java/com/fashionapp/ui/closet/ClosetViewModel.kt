@@ -60,11 +60,18 @@ class ClosetViewModel @Inject constructor(
     /** FR-19: pieces bought through "살래요" in this session get the NEW badge. */
     val boughtIds: StateFlow<Set<String>> = closetChanges.boughtIds
 
+    // FR-19: bumped only when a chip, the sort or the summary row actually changes the filter or order
+    private val _scrollToTopVersion = MutableStateFlow(0)
+
     // 파생 상태는 plain getter가 아니라 combine().stateIn()으로 노출해야 Compose가 변경을 감지함
+    // The list and its scroll version are emitted together so the grid scrolls only once the new list is shown
+    val grid: StateFlow<ClosetGrid> =
+        combine(_clothes, _selectedCategory, _sort, _laundryOnly, _scrollToTopVersion) { clothes, category, sort, laundryOnly, version ->
+            ClosetGrid(ClosetList.sort(ClosetList.filter(clothes, category, laundryOnly), sort), version)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClosetGrid())
+
     val filteredClothes: StateFlow<List<Clothes>> =
-        combine(_clothes, _selectedCategory, _sort, _laundryOnly) { clothes, category, sort, laundryOnly ->
-            ClosetList.sort(ClosetList.filter(clothes, category, laundryOnly), sort)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        grid.map { it.items }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** FR-30 "세탁 바구니 N" chip; the chip is hidden at 0. */
     val laundryCount: StateFlow<Int> =
@@ -124,16 +131,25 @@ class ClosetViewModel @Inject constructor(
         }
     }
 
-    fun selectCategory(category: ClothesCategory?) {
+    fun selectCategory(category: ClothesCategory?) = changeView {
         _laundryOnly.value = false
         _selectedCategory.value = category
     }
 
     /** FR-30 laundry basket chip: pieces in the laundry only. */
-    fun showLaundry() {
+    fun showLaundry() = changeView {
         _selectedCategory.value = null
         _laundryOnly.value = true
     }
+
+    /** FR-19: applies a user filter/sort change and asks the grid to go back to the top only if the view changed. */
+    private fun changeView(apply: () -> Unit) {
+        val before = currentView()
+        apply()
+        if (currentView() != before) _scrollToTopVersion.update { it + 1 }
+    }
+
+    private fun currentView() = Triple(_selectedCategory.value, _laundryOnly.value, _sort.value)
 
     /** FR-30 "세탁 끝": every piece in the laundry becomes available again in one request. */
     fun finishLaundry() {
@@ -153,12 +169,12 @@ class ClosetViewModel @Inject constructor(
         }
     }
 
-    fun selectSort(sort: ClosetSort) {
+    fun selectSort(sort: ClosetSort) = changeView {
         _sort.value = sort
     }
 
     /** Summary row "잘 안 입는 옷": least worn first across all categories. */
-    fun showUnworn() {
+    fun showUnworn() = changeView {
         _laundryOnly.value = false
         _selectedCategory.value = null
         _sort.value = ClosetSort.LEAST_WORN
@@ -299,6 +315,12 @@ class ClosetViewModel @Inject constructor(
     fun setMessage(message: String) { _message.value = message }
     fun clearMessage() { _message.value = null }
 }
+
+/** FR-19: the grid's items and a version that changes only when the user changes the filter or sort. */
+data class ClosetGrid(
+    val items: List<Clothes> = emptyList(),
+    val scrollToTopVersion: Int = 0
+)
 
 // 한 장을 등록하는 동안의 단계: (URL 등록이면 이미지 내려받기) → 사진 줄이기 → 업로드(%) → 서버 AI 분류 대기
 enum class RegisterStage { DOWNLOADING, COMPRESSING, UPLOADING, ANALYZING }
