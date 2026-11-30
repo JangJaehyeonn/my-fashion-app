@@ -7,6 +7,7 @@ import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OnboardingGate
+import com.fashionapp.data.repository.SampleClosetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +31,9 @@ data class OnboardingState(
     /** null until the closet size is loaded. */
     val closetCount: Int? = null,
     val upload: OnboardingUpload? = null,
-    val message: String? = null
+    val message: String? = null,
+    /** FR-32: the sample closet is being created. */
+    val isCreatingSample: Boolean = false
 ) {
     /** Progress shown as "3/5"; never above the goal. */
     val progress: Int
@@ -46,7 +49,14 @@ data class OnboardingState(
         get() = if (isComplete) TITLE_DONE else TITLE_START
 
     val canPick: Boolean
-        get() = closetCount != null && !isComplete && upload == null
+        get() = closetCount != null && !isComplete && upload == null && !isCreatingSample
+
+    /** FR-32 "샘플 옷장으로 먼저 써보기": usable on the same conditions as the gallery button. */
+    val canUseSample: Boolean
+        get() = canPick
+
+    val sampleButtonText: String
+        get() = if (isCreatingSample) SAMPLE_CREATING else SAMPLE_BUTTON
 
     val uploadText: String?
         get() = upload?.let { if (it.total > 1) "${it.current}/${it.total}벌째 등록하는 중…" else "옷을 등록하는 중…" }
@@ -55,6 +65,8 @@ data class OnboardingState(
         const val GOAL = OnboardingGate.MIN_CLOSET_SIZE
         const val TITLE_START = "5벌만 등록하면 살까 말까를 쓸 수 있어요"
         const val TITLE_DONE = "이제 살까 말까를 써볼 수 있어요"
+        const val SAMPLE_BUTTON = "샘플 옷장으로 먼저 써보기"
+        const val SAMPLE_CREATING = "샘플 옷장을 만드는 중…"
     }
 }
 
@@ -64,7 +76,8 @@ class OnboardingViewModel @Inject constructor(
     private val clothesRepository: ClothesRepository,
     private val closetChanges: ClosetChanges,
     private val onboardingGate: OnboardingGate,
-    private val compressor: UploadImageCompressor
+    private val compressor: UploadImageCompressor,
+    private val sampleClosetRepository: SampleClosetRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(OnboardingState())
@@ -84,7 +97,7 @@ class OnboardingViewModel @Inject constructor(
 
     /** Registers the photos one at a time (the AI server has a per-minute limit); each success moves the progress. */
     fun registerAll(photos: List<PickedPhoto>) {
-        if (photos.isEmpty() || _state.value.upload != null) return
+        if (photos.isEmpty() || _state.value.upload != null || _state.value.isCreatingSample) return
         viewModelScope.launch {
             var added = 0
             photos.forEachIndexed { index, photo ->
@@ -98,6 +111,26 @@ class OnboardingViewModel @Inject constructor(
             _state.update { it.copy(upload = null, message = if (failed > 0) failedMessage(added, failed) else null) }
             // The closet tab keeps its ViewModel, so tell it new pieces arrived
             if (added > 0) closetChanges.notifyChanged()
+        }
+    }
+
+    /**
+     * FR-32: the server adds the 8 sample pieces (only once; existing samples are kept) and the closet is reloaded so
+     * the progress shows the real size.
+     */
+    fun createSampleCloset() {
+        if (!_state.value.canUseSample) return
+        _state.update { it.copy(isCreatingSample = true) }
+        viewModelScope.launch {
+            sampleClosetRepository.create()
+                .onSuccess {
+                    val count = clothesRepository.getMyClothes().getOrNull()?.size
+                    _state.update { s ->
+                        s.copy(isCreatingSample = false, closetCount = count ?: ((s.closetCount ?: 0) + it.sampleCount))
+                    }
+                    closetChanges.notifyChanged()
+                }
+                .onFailure { _state.update { it.copy(isCreatingSample = false, message = MSG_SAMPLE_FAILED) } }
         }
     }
 
@@ -128,5 +161,6 @@ class OnboardingViewModel @Inject constructor(
     companion object {
         const val MSG_LOAD_FAILED = "옷장을 불러오지 못했어요."
         const val MSG_REGISTER_FAILED = "옷 등록에 실패했어요. 다시 시도해주세요."
+        const val MSG_SAMPLE_FAILED = "샘플 옷장을 만들지 못했어요. 다시 시도해주세요."
     }
 }

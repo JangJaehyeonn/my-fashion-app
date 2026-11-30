@@ -14,6 +14,8 @@ enum class ClosetSort(val label: String) {
 enum class ClothesBadge(val label: String) {
     LAUNDRY("세탁 중"),
     UNCLASSIFIED("미분류 · 확인 필요"),
+    // FR-32: piece from the sample closet
+    SAMPLE("샘플"),
     UNWORN("잘 안 입는 옷"),
     NEW("NEW")
 }
@@ -45,6 +47,12 @@ object ClosetList {
 
     fun laundryCount(clothes: List<Clothes>): Int = clothes.count { it.isInLaundry }
 
+    fun sampleCount(clothes: List<Clothes>): Int = clothes.count { it.isSample }
+
+    /** FR-32 notice line above the summary row; null (hidden) when there are no sample pieces. */
+    fun sampleNotice(sampleCount: Int): String? =
+        if (sampleCount > 0) "샘플 옷 ${sampleCount}벌 · 내 옷을 등록하면 지워 주세요" else null
+
     fun sort(clothes: List<Clothes>, sort: ClosetSort): List<Clothes> = clothes.sortedWith(comparator(sort))
 
     private fun comparator(sort: ClosetSort): Comparator<Clothes> = when (sort) {
@@ -59,6 +67,7 @@ object ClosetList {
     fun badge(clothes: Clothes, boughtIds: Set<String>): ClothesBadge? = when {
         clothes.isInLaundry -> ClothesBadge.LAUNDRY
         clothes.isUnclassified -> ClothesBadge.UNCLASSIFIED
+        clothes.isSample -> ClothesBadge.SAMPLE
         isUnworn(clothes) -> ClothesBadge.UNWORN
         clothes.id in boughtIds -> ClothesBadge.NEW
         else -> null

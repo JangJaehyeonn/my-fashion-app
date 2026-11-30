@@ -15,6 +15,7 @@ import com.fashionapp.data.model.WearSummary
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.ProductPageRepository
+import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.data.repository.WearRepository
 import com.fashionapp.ui.purchase.FakeCompressor
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ class ClosetViewModelTest {
     private val clothesApi = ClosetFakeClothesApi()
     private val wearApi = FakeWearApi()
     private val closetChanges = ClosetChanges()
+    private val sampleApi = FakeSampleClosetApi()
 
     // Server values: combos and wear counts are shown as sent
     private val knit = piece("knit", ClothesCategory.TOP, combos = 6, wears = 3, lastWorn = "2026-11-10", created = "2026-10-01T10:00:00")
@@ -68,7 +70,7 @@ class ClosetViewModelTest {
         clothesApi.clothes = listOf(knit, shirt, jeans, boots, unknown)
         val vm = ClosetViewModel(
             ClothesRepository(clothesApi), ProductPageRepository(), closetChanges, WearRepository(wearApi),
-            FakeCompressor()
+            FakeCompressor(), SampleClosetRepository(sampleApi)
         )
         // WhileSubscribed state flows only compute while collected
         vm.filteredClothes.launchIn(backgroundScope)
@@ -323,6 +325,94 @@ class ClosetViewModelTest {
         assertEquals(version + 2, vm.scrollVersion())
         assertTrue("coat" in vm.ids())
     }
+    // ---- FR-32 sample closet ----
+
+    private fun sample(id: String, category: ClothesCategory) =
+        piece(id, category, combos = 3, wears = 0, lastWorn = null, created = "2026-11-30T10:00:00").copy(isSample = true)
+
+    private fun TestScope.withSamples(): ClosetViewModel {
+        val vm = loaded()
+        clothesApi.clothes = listOf(knit, sample("s-top", ClothesCategory.TOP), sample("s-shoes", ClothesCategory.SHOES))
+        sampleApi.samples = 2
+        vm.sampleNotice.launchIn(backgroundScope)
+        vm.loadClothes()
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun `the sample notice shows the sample count and is hidden without samples`() = runTest(dispatcher) {
+        val plain = loaded()
+        plain.sampleNotice.launchIn(backgroundScope)
+        advanceUntilIdle()
+        assertNull(plain.sampleNotice.value)
+
+        val vm = withSamples()
+        assertEquals("샘플 옷 2벌 · 내 옷을 등록하면 지워 주세요", vm.sampleNotice.value)
+    }
+
+    @Test
+    fun `a sample piece gets the sample badge after laundry and unclassified, before unworn and new`() {
+        val base = sample("x", ClothesCategory.TOP)
+        val bought = setOf("x")
+
+        assertEquals(ClothesBadge.SAMPLE, ClosetList.badge(base, bought))
+        assertEquals("샘플", ClothesBadge.SAMPLE.label)
+        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(base.copy(status = "LAUNDRY"), bought))
+        assertEquals(ClothesBadge.UNCLASSIFIED, ClosetList.badge(base.copy(classificationFailed = true), bought))
+        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(base.copy(isSample = false), bought))
+    }
+
+    @Test
+    fun `deleting samples removes only sample pieces, hides the notice and shows the count`() = runTest(dispatcher) {
+        val vm = withSamples()
+        // Like the server: only the real piece is left
+        clothesApi.clothes = listOf(knit)
+
+        vm.deleteSamples()
+        advanceUntilIdle()
+
+        assertEquals(1, sampleApi.deleteCalls)
+        assertEquals(listOf("knit"), vm.ids())
+        assertNull(vm.sampleNotice.value)
+        assertFalse(vm.isDeletingSamples.value)
+        assertEquals("샘플 옷 2벌을 지웠어요", vm.message.value)
+    }
+
+    @Test
+    fun `a failed sample delete keeps the samples and shows a retry message`() = runTest(dispatcher) {
+        val vm = withSamples()
+        sampleApi.fail = true
+
+        vm.deleteSamples()
+        advanceUntilIdle()
+
+        assertEquals(setOf("knit", "s-top", "s-shoes"), vm.ids().toSet())
+        assertEquals("샘플 옷 2벌 · 내 옷을 등록하면 지워 주세요", vm.sampleNotice.value)
+        assertFalse(vm.isDeletingSamples.value)
+        assertEquals("샘플을 지우지 못했어요. 다시 시도해 주세요.", vm.message.value)
+    }
+
+    @Test
+    fun `deleting samples twice while waiting or without samples sends one request at most`() = runTest(dispatcher) {
+        val vm = withSamples()
+        sampleApi.hold = true
+
+        vm.deleteSamples()
+        advanceUntilIdle()
+        assertTrue(vm.isDeletingSamples.value)
+        vm.deleteSamples()
+        advanceUntilIdle()
+        assertEquals(1, sampleApi.deleteCalls)
+
+        clothesApi.clothes = listOf(knit)
+        sampleApi.release.send(Unit)
+        advanceUntilIdle()
+        vm.deleteSamples()
+        advanceUntilIdle()
+        assertEquals(1, sampleApi.deleteCalls)
+    }
+
     @Test
     fun `finishing with nothing in the laundry sends nothing`() = runTest(dispatcher) {
         val vm = loaded()

@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -114,6 +116,25 @@ fun OnboardingScreen(
                     enabled = state.canPick,
                     onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 )
+                Spacer(Modifier.height(8.dp))
+                // FR-32: outlined button under the gallery button
+                OutlinedButton(
+                    onClick = viewModel::createSampleCloset,
+                    enabled = state.canUseSample,
+                    shape = WearonShapes.Card,
+                    border = BorderStroke(1.dp, if (state.canUseSample) WearonColors.Ink else WearonColors.Line),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = WearonColors.Ink,
+                        disabledContentColor = WearonColors.SubText
+                    ),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                ) {
+                    if (state.isCreatingSample) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(state.sampleButtonText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
                 Spacer(Modifier.height(8.dp))
                 TextButton(
                     onClick = { later() },

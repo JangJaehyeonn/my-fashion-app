@@ -199,7 +199,9 @@ data class Clothes(
     // FR-27: AVAILABLE or LAUNDRY
     val status: String? = null,
     // FR-27: can be worn now (available, not in cooldown, classified). null = old server
-    val available: Boolean? = null
+    val available: Boolean? = null,
+    // FR-32: piece from the sample closet (false for real pieces and old servers)
+    val isSample: Boolean = false
 ) {
     /** FR-27: the piece is in the laundry basket. */
     val isInLaundry: Boolean
@@ -209,6 +211,13 @@ data class Clothes(
     val isUnclassified: Boolean
         get() = classificationFailed || category == ClothesCategory.UNCLASSIFIED
 }
+
+// FR-32 POST/DELETE /api/clothes/sample
+data class SampleClosetResult(
+    val created: Boolean = false,
+    val sampleCount: Int = 0,
+    val removed: Int = 0
+)
 
 // PATCH /api/clothes/{id}. Null fields are omitted by Gson and keep their current value.
 data class ClothesUpdateRequest(
