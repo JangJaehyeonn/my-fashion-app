@@ -60,3 +60,11 @@ backend/.idea/
 backend/storage/
 backend/fashionapp-storage/
 backend/uploads/
+
+# FR-34 옷 분류 평가: 실제 옷 사진과 그 정답·예측 파일은 커밋하지 않는다 (샘플은 evals/classify/sample/)
+evals/classify/photos/
+evals/**/*.jpg
+evals/**/*.jpeg
+evals/**/*.png
+evals/**/*.webp
+evals/**/*.gif

@@ -1,0 +1,14 @@
+[
+ {"file": "sample-01.jpg", "category": "TOP", "color": "화이트"},
+ {"file": "sample-02.jpg", "category": "TOP", "color": "네이비"},
+ {"file": "sample-03.png", "category": "TOP", "color": "그레이"},
+ {"file": "sample-04.jpg", "category": "BOTTOM", "color": "블루"},
+ {"file": "sample-05.jpg", "category": "BOTTOM", "color": "베이지"},
+ {"file": "sample-06.jpg", "category": "BOTTOM", "color": "블랙"},
+ {"file": "sample-07.jpg", "category": "OUTER", "color": "카키"},
+ {"file": "sample-08.png", "category": "OUTER", "color": "브라운"},
+ {"file": "sample-09.jpg", "category": "OUTER", "color": "블랙"},
+ {"file": "sample-10.jpg", "category": "SHOES", "color": "화이트"},
+ {"file": "sample-11.webp", "category": "SHOES", "color": "블랙"},
+ {"file": "sample-12.jpg", "category": "ETC", "color": "베이지"}
+]

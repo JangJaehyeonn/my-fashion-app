@@ -10,10 +10,10 @@ import json
 import re
 from typing import Any
 
+from app.core.config import settings
 from app.schemas.purchase import Pick, PurchaseExplainRequest, PurchaseExplainResponse, SimilarNote
 from app.services.recommend_service import client
 
-MODEL = "gpt-4o-mini"
 MAX_PICKS = 3
 REASON_COUNT = 3
 MAX_LABEL_LENGTH = 20
@@ -135,7 +135,7 @@ def build_response(request: PurchaseExplainRequest, data: dict[str, Any]) -> Pur
 
 async def explain_purchase(request: PurchaseExplainRequest) -> PurchaseExplainResponse:
     response = await client.chat.completions.create(
-        model=MODEL,
+        model=settings.ai_model_reason,
         messages=[{"role": "user", "content": _prompt(request)}],
         max_tokens=800,
         temperature=0.4,

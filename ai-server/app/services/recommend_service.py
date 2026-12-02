@@ -108,8 +108,9 @@ async def recommend_outfit_by_situation(request: SituationRecommendRequest) -> S
         preferred_style=style_text(profile),
     )
 
+    # FR-34: the closet-less outfit suggestion shares the outfit-selection model (AI_MODEL_SELECT)
     response = await client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=settings.ai_model_select,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=1000,
         temperature=0.7,
@@ -229,7 +230,7 @@ async def recommend_outfit_by_closet(request: ClosetRecommendRequest) -> ClosetR
     )
 
     response = await client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=settings.ai_model_select,
         messages=[{"role": "user", "content": prompt}],
         max_tokens=800,
         temperature=0.7,

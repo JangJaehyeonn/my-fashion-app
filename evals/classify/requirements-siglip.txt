@@ -1,0 +1,11 @@
+# FR-34: evals/classify의 'fashion-siglip' 백엔드 전용 의존성. AI 서버 이미지(ai-server/requirements.txt)에는 넣지 않는다.
+# 설치: python3 -m pip install -r evals/classify/requirements-siglip.txt  (가상환경 권장)
+# CPU 전용 torch 휠을 받도록 PyTorch CPU 인덱스를 함께 쓴다 (CUDA 휠보다 훨씬 작다).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.2,<3
+open_clip_torch>=2.24,<4
+# FashionSigLIP의 텍스트 토크나이저(Hugging Face)와 비전 타워(timm)
+transformers>=4.40,<5
+sentencepiece>=0.2
+timm>=1.0
+Pillow>=10.0
