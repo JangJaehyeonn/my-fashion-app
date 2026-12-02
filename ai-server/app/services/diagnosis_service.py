@@ -41,7 +41,7 @@ async def diagnose_outfit_image(image_bytes: bytes, content_type: str = "image/j
     base64_image = base64.b64encode(image_bytes).decode("utf-8")
 
     response = await client.chat.completions.create(
-        model="gpt-4o",
+        model=settings.ai_model_diagnosis,
         messages=[
             {
                 "role": "user",

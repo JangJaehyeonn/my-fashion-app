@@ -1,6 +1,7 @@
 import base64
 from typing import Any
 
+from app.core.config import settings
 from app.schemas.clothes import ClothesClassifyResponse, ClothesSeason
 from app.services.diagnosis_service import _parse_json
 from app.services.recommend_service import client
@@ -41,7 +42,7 @@ async def classify_clothes_image(image_bytes: bytes, content_type: str = "image/
     base64_image = base64.b64encode(image_bytes).decode("utf-8")
 
     response = await client.chat.completions.create(
-        model="gpt-4o-mini",
+        model=settings.ai_model_classify,
         messages=[
             {
                 "role": "user",

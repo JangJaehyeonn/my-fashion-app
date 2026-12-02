@@ -1,0 +1,40 @@
+{
+ "runs": {
+  "api:gpt-4o-mini": {
+   "backend": "api",
+   "model": "gpt-4o-mini (합성 샘플)",
+   "predictions": {
+    "sample-01.jpg": {"category": "TOP", "color": "화이트", "seconds": 2.104},
+    "sample-02.jpg": {"category": "TOP", "color": "남색", "seconds": 1.873},
+    "sample-03.png": {"category": "OUTER", "color": "그레이", "seconds": 2.411},
+    "sample-04.jpg": {"category": "BOTTOM", "color": "블루", "seconds": 1.952},
+    "sample-05.jpg": {"category": "BOTTOM", "color": "베이지", "seconds": 2.033},
+    "sample-06.jpg": {"category": "BOTTOM", "color": "검정", "seconds": 1.790},
+    "sample-07.jpg": {"category": "OUTER", "color": "카키", "seconds": 2.265},
+    "sample-08.png": {"category": "OUTER", "color": "카멜", "seconds": 2.187},
+    "sample-09.jpg": {"category": "OUTER", "color": "블랙", "seconds": 1.998},
+    "sample-10.jpg": {"category": "SHOES", "color": "화이트", "seconds": 1.836},
+    "sample-11.webp": {"category": null, "color": null, "seconds": 60.0, "error": "TimeoutError"},
+    "sample-12.jpg": {"category": "ETC", "color": "베이지", "seconds": 1.911}
+   }
+  },
+  "fashion-siglip": {
+   "backend": "fashion-siglip",
+   "model": "Marqo/marqo-fashionSigLIP (CPU, 제로샷) (합성 샘플)",
+   "predictions": {
+    "sample-01.jpg": {"category": "TOP", "color": "화이트", "seconds": 0.412},
+    "sample-02.jpg": {"category": "TOP", "color": "블랙", "seconds": 0.398},
+    "sample-03.png": {"category": "TOP", "color": "그레이", "seconds": 0.405},
+    "sample-04.jpg": {"category": "BOTTOM", "color": "블루", "seconds": 0.391},
+    "sample-05.jpg": {"category": "BOTTOM", "color": "베이지", "seconds": 0.420},
+    "sample-06.jpg": {"category": "BOTTOM", "color": "블랙", "seconds": 0.387},
+    "sample-07.jpg": {"category": "TOP", "color": "카키", "seconds": 0.409},
+    "sample-08.png": {"category": "OUTER", "color": "브라운", "seconds": 0.415},
+    "sample-09.jpg": {"category": "OUTER", "color": "블랙", "seconds": 0.401},
+    "sample-10.jpg": {"category": "SHOES", "color": "그레이", "seconds": 0.396},
+    "sample-11.webp": {"category": "SHOES", "color": "블랙", "seconds": 0.403},
+    "sample-12.jpg": {"category": "SHOES", "color": "브라운", "seconds": 0.399}
+   }
+  }
+ }
+}
