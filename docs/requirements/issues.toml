@@ -484,7 +484,7 @@ acceptance = [
   "evals/README.md에 사진 폴더와 labels.json 만드는 법, 백엔드별 실행 명령, 모델을 바꿔 가며 비교하는 순서가 있다",
 ]
 
-[[requirements]]
+[[requirement]]
 id = "FR-35"
 title = "AI 서버에 Claude 모델 연결"
 area = "ai"
