@@ -40,3 +40,11 @@ Claude를 쓰지 않으면 Anthropic 키 없이 기동, 실패하면 백엔드�
 - 감수하는 점: Claude 경로에서는 temperature와 JSON 모드를 쓰지 못해 프롬프트의 'JSON만 출력' 지시와 기존 파싱(코드 블록 제거)에 의존한다.
   `claude-`로 시작하지 않는 Anthropic 모델 이름은 OpenAI로 간다.
 - 다시 볼 조건: 다른 공급자를 더 붙이거나, Claude 경로에서 구조화 출력이 필요해지면 `complete()` 인자와 분기 규칙을 새 ADR로 정한다.
+
+## 추가 결정 (2026-12-03): Claude thinking 끄기
+
+현재 Claude 모델은 `thinking`을 보내지 않으면 기본으로 먼저 생각(adaptive thinking)하고, 생각 토큰도 `max_tokens`에 포함된다.
+옷 분류(300토큰)처럼 짧은 작업에서 생각만 하다 한도를 다 써서 빈 응답(stop_reason=max_tokens)이 나오는 것을 실제 실행에서 확인했다.
+이 서버의 작업은 후보 선택과 문장 작성뿐이라 깊은 추론이 필요 없으므로 생각을 끈다.
+Haiku는 `{"type": "disabled"}`, Sonnet은 `disabled`를 받지 않아 `{"type": "between_tools"}`를 보낸다.
+그 밖의 Claude 모델은 기본 동작을 두고 `max_tokens`에 4096을 더해 답이 들어갈 자리를 남긴다.
