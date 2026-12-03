@@ -501,6 +501,23 @@ acceptance = [
   "임베딩은 계속 OpenAI로 호출된다",
 ]
 
+[[requirement]]
+id = "FR-36"
+title = "가상 피팅 엔진 설정(Gemini)과 모델 비교 평가"
+area = "ai"
+priority = "권장"
+phase = 4
+verify = "human"
+detail = "출시 전에 가상 피팅 엔진을 숫자와 결과 사진으로 비교해 고르기 위한 작업이다. 지금 엔진(HF Space IDM-VTON)은 비상업 라이선스라 출시 때 쓸 수 없다. (1) AI 서버 /ai/vton의 엔진을 환경변수 VTON_ENGINE(idm 또는 gemini, 기본 idm = 지금 동작)로 고른다. gemini면 VTON_GEMINI_MODEL(기본 gemini-2.5-flash-image, 예: gemini-3.1-flash-image, gemini-3-pro-image)로 Gemini API generateContent를 부른다. 입력은 전신 사진과 옷 사진 두 장과 고정 지시문(사람의 얼굴·체형·자세·배경은 그대로 두고 옷 사진의 옷을 입힌 사진 한 장을 만든다, 옷의 색·무늬·로고를 유지한다)이고, 응답의 이미지 부분을 지금 /ai/vton 응답과 같은 형식(base64)으로 돌려준다. 해상도 옵션이 있는 모델은 가장 작은 해상도(0.5K 또는 1K)를 쓴다. 키는 환경변수 GEMINI_API_KEY로만 받고 선택값이다: VTON_ENGINE=gemini인데 키가 없으면 기동할 때 빠진 변수 이름을 한국어로 알리고 멈춘다. Gemini 호출 실패·이미지 없는 응답·안전 차단은 지금 HF Space 실패와 같은 오류로 돌려줘 백엔드·앱의 기존 실패 처리가 그대로 일어나게 한다. 공식 Google Gen AI 파이썬 SDK를 버전 고정으로 추가하고 엔진 분기와 SDK 선택 이유를 ADR로 남긴다. ai-server/.env.example은 파이프라인 권한으로 수정할 수 없으므로 건드리지 않고(사람이 따로 추가), 새 변수는 evals/README.md에 설명한다. (2) evals/vton 평가 도구를 만든다. 입력은 사진 폴더와 pairs.json(id, person, garment, garment_desc)이다. --live일 때만 AI 서버 /ai/vton을 불러 결과 이미지를 출력 폴더에 저장하고, 실행 하나(엔진·모델 이름은 --name으로 기록, 모델은 AI 서버 환경변수를 바꿔 가며 실행)를 결과 목록 캐시(JSON)에 쌓는다. 리포트는 HTML 한 파일로, 행마다 전신 사진·옷 사진·실행별 결과 사진을 나란히 놓고, 실행별 성공·실패 수, 장당 평균 처리 시간, 장당 예상 비용(evals/vton/prices.json의 모델별 단가, 확인 날짜 포함)과 전체 합계를 담는다. 같은 캐시면 같은 리포트(실행 시각 없음). 실제 사진과 결과 이미지는 저장소에 커밋하지 않는다(.gitignore). CI에서는 코드로 만든 작은 가짜 이미지와 캐시로 리포트 생성만 확인하고 외부 API를 부르지 않는다. 이 도구는 API 키를 받지 않는다."
+depends = ["FR-34"]
+acceptance = [
+  "VTON_ENGINE이 없으면 지금처럼 HF Space를 부르고, VTON_ENGINE=gemini면 VTON_GEMINI_MODEL 모델로 두 이미지를 담아 Gemini를 부른다 (AI 서버 단위 테스트, Gemini SDK 목)",
+  "VTON_ENGINE=gemini인데 GEMINI_API_KEY가 없으면 기동 시 빠진 변수 이름을 알리고 멈춘다",
+  "Gemini 실패·이미지 없는 응답·안전 차단 때 HF Space 실패와 같은 오류 응답이 나간다 (단위 테스트)",
+  "evals/vton을 캐시로 돌리면 사진 비교표·성공 수·처리 시간·장당 비용·합계가 담긴 HTML 리포트가 생기고, --live 없이는 외부 호출이 없다",
+  "evals/README.md에 pairs.json 만드는 법, 모델 세 개(gemini-2.5-flash-image, gemini-3.1-flash-image, gemini-3-pro-image)와 IDM-VTON을 차례로 비교하는 순서, 새 환경변수 설명이 있다",
+]
+
 # ───────────── Phase 5: 출시 후 (자동 시작 안 함) ─────────────
 
 [[requirement]]
