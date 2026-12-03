@@ -1,13 +1,10 @@
-import base64
 import json
 import re
 
-from openai import AsyncOpenAI
-
 from app.core.config import settings
 from app.schemas.diagnosis import DiagnosisResponse, SimilarStyleSuggestion
-
-client = AsyncOpenAI(api_key=settings.openai_api_key)
+from app.services.llm import complete
+from app.services.llm import openai_client as client  # noqa: F401  (kept for callers that patch the OpenAI client)
 
 _DIAGNOSIS_PROMPT = """당신은 개인 패션 스타일리스트입니다.
 이 코디 사진을 분석해서 다음 JSON 형식으로만 응답해주세요. 다른 텍스트 없이 JSON만 출력하세요.
@@ -38,30 +35,14 @@ def _parse_json(content: str) -> dict:
 
 
 async def diagnose_outfit_image(image_bytes: bytes, content_type: str = "image/jpeg") -> DiagnosisResponse:
-    base64_image = base64.b64encode(image_bytes).decode("utf-8")
-
-    response = await client.chat.completions.create(
-        model=settings.ai_model_diagnosis,
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": _DIAGNOSIS_PROMPT},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:{content_type};base64,{base64_image}"},
-                    },
-                ],
-            }
-        ],
+    content = await complete(
+        settings.ai_model_diagnosis,
+        _DIAGNOSIS_PROMPT,
+        image=image_bytes,
+        image_mime=content_type,
         max_tokens=600,
         temperature=0.4,
     )
-
-    choice = response.choices[0]
-    content = choice.message.content
-    if not content:
-        raise ValueError(f"OpenAI returned empty content (finish_reason={choice.finish_reason})")
 
     data = _parse_json(content)
     similar_styles = [

@@ -12,7 +12,8 @@ from typing import Any
 
 from app.core.config import settings
 from app.schemas.purchase import Pick, PurchaseExplainRequest, PurchaseExplainResponse, SimilarNote
-from app.services.recommend_service import client
+from app.services.llm import complete
+from app.services.llm import openai_client as client  # noqa: F401  (kept for callers that patch the OpenAI client)
 
 MAX_PICKS = 3
 REASON_COUNT = 3
@@ -134,11 +135,7 @@ def build_response(request: PurchaseExplainRequest, data: dict[str, Any]) -> Pur
 
 
 async def explain_purchase(request: PurchaseExplainRequest) -> PurchaseExplainResponse:
-    response = await client.chat.completions.create(
-        model=settings.ai_model_reason,
-        messages=[{"role": "user", "content": _prompt(request)}],
-        max_tokens=800,
-        temperature=0.4,
-        response_format={"type": "json_object"},
+    content = await complete(
+        settings.ai_model_reason, _prompt(request), max_tokens=800, temperature=0.4, json_mode=True
     )
-    return build_response(request, _parse_json(response.choices[0].message.content or ""))
+    return build_response(request, _parse_json(content))

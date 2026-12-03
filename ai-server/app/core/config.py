@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import ValidationInfo, field_validator
+from pydantic import ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # FR-34: per-task model defaults. These are the models the code used before the settings existed.
@@ -8,6 +8,15 @@ DEFAULT_MODEL_CLASSIFY = "gpt-4o-mini"
 DEFAULT_MODEL_SELECT = "gpt-4o-mini"
 DEFAULT_MODEL_REASON = "gpt-4o-mini"
 DEFAULT_MODEL_DIAGNOSIS = "gpt-4o"
+
+# FR-35: provider is chosen by model name prefix
+CLAUDE_MODEL_PREFIX = "claude-"
+MODEL_ENV_NAMES: dict[str, str] = {
+    "ai_model_classify": "AI_MODEL_CLASSIFY",
+    "ai_model_select": "AI_MODEL_SELECT",
+    "ai_model_reason": "AI_MODEL_REASON",
+    "ai_model_diagnosis": "AI_MODEL_DIAGNOSIS",
+}
 
 
 class Settings(BaseSettings):
@@ -18,6 +27,8 @@ class Settings(BaseSettings):
     # 공개 Space라 토큰 없이도 호출 가능 — 누락돼도 AI 서버 전체가 기동 실패하지 않도록 선택값으로 둠
     hf_api_token: str | None = None
     hf_vton_space_id: str = "yisol/IDM-VTON"
+    # FR-35: only needed when an AI_MODEL_* names a claude- model
+    anthropic_api_key: str | None = None
 
     # FR-34: model name per task (AI_MODEL_CLASSIFY, AI_MODEL_SELECT, AI_MODEL_REASON, AI_MODEL_DIAGNOSIS)
     ai_model_classify: str = DEFAULT_MODEL_CLASSIFY
@@ -32,6 +43,26 @@ class Settings(BaseSettings):
         if value is None or (isinstance(value, str) and not value.strip()):
             return cls.model_fields[info.field_name].default
         return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def claude_models_need_anthropic_key(self) -> "Settings":
+        """FR-35: stop at startup when a claude- model is configured without ANTHROPIC_API_KEY."""
+        if self.claude_model_env_names() and not (self.anthropic_api_key or "").strip():
+            names = ", ".join(self.claude_model_env_names())
+            raise ValueError(
+                f"환경 변수 ANTHROPIC_API_KEY가 없습니다. {names}에 Claude 모델을 설정했다면 "
+                "ANTHROPIC_API_KEY를 넣거나 해당 변수를 OpenAI 모델로 바꿔 주세요."
+            )
+        return self
+
+    def claude_model_env_names(self) -> list[str]:
+        """AI_MODEL_* variables whose model goes to Anthropic."""
+        return [env for field, env in MODEL_ENV_NAMES.items() if is_claude_model(getattr(self, field))]
+
+
+def is_claude_model(model: str) -> bool:
+    """FR-35: model names starting with 'claude-' go to Anthropic; everything else goes to OpenAI."""
+    return model.startswith(CLAUDE_MODEL_PREFIX)
 
 
 settings = Settings()
