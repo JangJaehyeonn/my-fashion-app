@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fashionapp.data.image.VtonUploadParts
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.VtonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -12,13 +13,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
 
 @HiltViewModel
 class VtonViewModel @Inject constructor(
     private val vtonRepository: VtonRepository,
+    private val uploadParts: VtonUploadParts,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -54,8 +55,9 @@ class VtonViewModel @Inject constructor(
         viewModelScope.launch {
             _isProcessing.value = true
             runCatching {
-                val personPart = uriToPart(context, personUri, "personImage")
-                val garmentPart = uriToPart(context, garmentUri, "garmentImage")
+                // FR-18: compressed JPEGs with EXIF rotation applied, so the person is upright
+                val personPart = uploadParts.person { context.contentResolver.openInputStream(personUri) }
+                val garmentPart = uploadParts.garment { context.contentResolver.openInputStream(garmentUri) }
                 val descBody = garmentDesc.toRequestBody("text/plain".toMediaType())
                 vtonRepository.tryOn(personPart, garmentPart, descBody)
             }.onSuccess { repoResult ->
@@ -66,15 +68,6 @@ class VtonViewModel @Inject constructor(
             }
             _isProcessing.value = false
         }
-    }
-
-    private fun uriToPart(context: Context, uri: Uri, fieldName: String): MultipartBody.Part {
-        val mimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
-        val stream = context.contentResolver.openInputStream(uri) ?: error("파일을 열 수 없습니다")
-        val bytes = stream.readBytes()
-        stream.close()
-        val requestBody = bytes.toRequestBody(mimeType.toMediaType())
-        return MultipartBody.Part.createFormData(fieldName, "$fieldName.jpg", requestBody)
     }
 
     fun clearError() { _errorMessage.value = null }
