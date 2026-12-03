@@ -484,6 +484,23 @@ acceptance = [
   "evals/README.md에 사진 폴더와 labels.json 만드는 법, 백엔드별 실행 명령, 모델을 바꿔 가며 비교하는 순서가 있다",
 ]
 
+[[requirement]]
+id = "FR-35"
+title = "AI 서버에 Claude 모델 연결"
+area = "ai"
+priority = "권장"
+phase = 4
+verify = "human"
+detail = "FR-34의 작업별 모델 환경변수(AI_MODEL_CLASSIFY·SELECT·REASON·DIAGNOSIS)에 Claude 모델(예: claude-haiku-5-5, claude-sonnet-5-5)을 넣으면 Anthropic Messages API로 호출되게 한다. 모델 이름이 'claude-'로 시작하면 Anthropic, 그 밖에는 지금처럼 OpenAI로 보낸다. 호출 부분은 작업 코드(분류·코디 선택·이유 문장·진단)에서 공급자를 몰라도 되도록 공통 함수 하나로 모은다(입력: 시스템 문장, 사용자 문장, 선택 이미지 바이트·MIME, 최대 출력 토큰 / 출력: 응답 문자열). 이미지는 base64 image 블록으로 보낸다. 응답 JSON 파싱과 검증은 지금 코드를 그대로 쓴다. 키는 환경변수 ANTHROPIC_API_KEY로만 받고 선택값이다: Claude 모델을 하나도 쓰지 않으면 없어도 AI 서버가 뜬다. Claude 모델을 설정했는데 키가 없으면 기동할 때 어떤 변수가 빠졌는지 한국어로 알리고 멈춘다. Anthropic 호출이 실패하거나(타임아웃·4xx·5xx·한도 소진) 응답을 파싱할 수 없으면 지금 OpenAI 실패와 같은 오류로 백엔드에 돌려줘서 기존 대체 동작(미분류 저장, 규칙 기반 기본 문장)이 그대로 일어나게 한다. 임베딩(/ai/embed, text-embedding-3-small)은 바꾸지 않는다. 기본 모델은 바꾸지 않는다(환경변수를 주지 않으면 지금과 같다). anthropic 파이썬 SDK를 버전 고정으로 AI 서버 의존성에 추가하고, 공급자 분기 방식과 SDK 추가 이유를 ADR로 남긴다. ai-server/.env.example에 ANTHROPIC_API_KEY와 Claude 모델 예시를 주석으로 적는다. 테스트에서는 Anthropic SDK를 목으로 바꾸고 실제 API를 부르지 않는다."
+depends = ["FR-34"]
+acceptance = [
+  "AI_MODEL_CLASSIFY=claude-haiku-5-5이면 옷 분류가 Anthropic 클라이언트로 이미지 블록을 담아 호출되고, 응답이 지금과 같은 분류 응답 형식으로 바뀐다 (단위 테스트, Anthropic 목)",
+  "AI_MODEL_*에 claude- 모델이 없으면 Anthropic 클라이언트를 만들지 않고 ANTHROPIC_API_KEY 없이도 기동한다",
+  "claude- 모델을 설정했는데 ANTHROPIC_API_KEY가 없으면 기동 시 빠진 변수 이름을 알리고 멈춘다",
+  "Anthropic 호출 실패·파싱 실패 때 OpenAI 실패와 같은 오류 응답이 나간다 (단위 테스트로 네 작업 각각 확인)",
+  "임베딩은 계속 OpenAI로 호출된다",
+]
+
 # ───────────── Phase 5: 출시 후 (자동 시작 안 함) ─────────────
 
 [[requirement]]
