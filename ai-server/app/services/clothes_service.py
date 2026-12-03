@@ -1,10 +1,10 @@
-import base64
 from typing import Any
 
 from app.core.config import settings
 from app.schemas.clothes import ClothesClassifyResponse, ClothesSeason
 from app.services.diagnosis_service import _parse_json
-from app.services.recommend_service import client
+from app.services.llm import complete
+from app.services.llm import openai_client as client  # noqa: F401  (kept for callers that patch the OpenAI client)
 
 _VALID_CATEGORIES = {"TOP", "BOTTOM", "SHOES", "OUTER", "ETC"}
 _VALID_SEASONS: set[ClothesSeason] = {"SPRING", "SUMMER", "FALL", "WINTER"}
@@ -39,32 +39,17 @@ _CLASSIFY_PROMPT = """당신은 패션 아이템 분류 전문가입니다.
 
 
 async def classify_clothes_image(image_bytes: bytes, content_type: str = "image/jpeg") -> ClothesClassifyResponse:
-    base64_image = base64.b64encode(image_bytes).decode("utf-8")
-
-    response = await client.chat.completions.create(
-        model=settings.ai_model_classify,
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": _CLASSIFY_PROMPT},
-                    {
-                        "type": "image_url",
-                        # 카테고리/색상 판별엔 저해상도로 충분 — 기본(auto)은 큰 사진을 여러 타일로 쪼개
-                        # gpt-4o-mini에서 이미지당 토큰이 크게 늘고 분당 토큰 한도(TPM)에 금방 걸림
-                        "image_url": {"url": f"data:{content_type};base64,{base64_image}", "detail": "low"},
-                    },
-                ],
-            }
-        ],
+    content = await complete(
+        settings.ai_model_classify,
+        _CLASSIFY_PROMPT,
+        image=image_bytes,
+        image_mime=content_type,
         max_tokens=300,
         temperature=0.2,
+        # 카테고리/색상 판별엔 저해상도로 충분 — 기본(auto)은 큰 사진을 여러 타일로 쪼개
+        # gpt-4o-mini에서 이미지당 토큰이 크게 늘고 분당 토큰 한도(TPM)에 금방 걸림 (OpenAI 전용 옵션)
+        image_detail="low",
     )
-
-    choice = response.choices[0]
-    content = choice.message.content
-    if not content:
-        raise ValueError(f"OpenAI returned empty content (finish_reason={choice.finish_reason})")
 
     data = _parse_json(content)
     category = str(data.get("category", "ETC")).upper()

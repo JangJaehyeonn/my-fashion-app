@@ -1,4 +1,5 @@
-from app.services.recommend_service import client
+# Embeddings always use OpenAI (FR-35 does not route them by AI_MODEL_*)
+from app.services.llm import openai_client as client
 
 EMBEDDING_MODEL = "text-embedding-3-small"
 EMBEDDING_DIMENSIONS = 1536

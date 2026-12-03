@@ -1,8 +1,6 @@
 import json
 import re
 
-from openai import AsyncOpenAI
-
 from app.core.config import settings
 from app.schemas.outfit import (
     ClosetOutfitSuggestion,
@@ -13,8 +11,8 @@ from app.schemas.outfit import (
     SituationOutfitSuggestion,
     ShoppingSuggestion,
 )
-
-client = AsyncOpenAI(api_key=settings.openai_api_key)
+from app.services.llm import complete
+from app.services.llm import openai_client as client  # noqa: F401  (shared client; embedding_service imports it)
 
 _BODY_TYPE_LABELS = {
     "SLIM": "슬림",
@@ -109,14 +107,9 @@ async def recommend_outfit_by_situation(request: SituationRecommendRequest) -> S
     )
 
     # FR-34: the closet-less outfit suggestion shares the outfit-selection model (AI_MODEL_SELECT)
-    response = await client.chat.completions.create(
-        model=settings.ai_model_select,
-        messages=[{"role": "user", "content": prompt}],
-        max_tokens=1000,
-        temperature=0.7,
-    )
+    content = await complete(settings.ai_model_select, prompt, max_tokens=1000, temperature=0.7)
 
-    data = _parse_json(response.choices[0].message.content)
+    data = _parse_json(content)
     outfits = [
         SituationOutfitSuggestion(
             description=item["description"],
@@ -229,14 +222,9 @@ async def recommend_outfit_by_closet(request: ClosetRecommendRequest) -> ClosetR
         candidates=_candidate_section(request, {v: k for k, v in code_to_id.items()}),
     )
 
-    response = await client.chat.completions.create(
-        model=settings.ai_model_select,
-        messages=[{"role": "user", "content": prompt}],
-        max_tokens=800,
-        temperature=0.7,
-    )
+    content = await complete(settings.ai_model_select, prompt, max_tokens=800, temperature=0.7)
 
-    data = _parse_json(response.choices[0].message.content)
+    data = _parse_json(content)
     allowed = _allowed_sets(request)
     outfits = []
     for outfit in data.get("outfits", []):
