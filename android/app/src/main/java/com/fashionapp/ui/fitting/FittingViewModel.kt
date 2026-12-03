@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fashionapp.data.image.VtonUploadParts
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.AuthRepository
 import com.fashionapp.data.repository.FittingGarmentHandoff
@@ -11,13 +12,10 @@ import com.fashionapp.data.repository.ProductPage
 import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.VtonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
 
@@ -34,7 +32,8 @@ class FittingViewModel @Inject constructor(
     private val productPageRepository: ProductPageRepository,
     private val vtonRepository: VtonRepository,
     private val authRepository: AuthRepository,
-    private val garmentHandoff: FittingGarmentHandoff
+    private val garmentHandoff: FittingGarmentHandoff,
+    private val uploadParts: VtonUploadParts
 ) : ViewModel() {
 
     /** FR-18: puts a photo handed over from the purchase check result into the garment slot. */
@@ -153,22 +152,13 @@ class FittingViewModel @Inject constructor(
         viewModelScope.launch {
             _isProcessing.value = true
             runCatching {
-                val personPart = withContext(Dispatchers.IO) { uriToPart(context, personUri, "personImage") }
+                // FR-18: every photo is a compressed JPEG with EXIF rotation applied
+                val personPart = uploadParts.person { context.contentResolver.openInputStream(personUri) }
                 val garmentPart = when (garment) {
-                    is GarmentSource.Local -> withContext(Dispatchers.IO) { uriToPart(context, garment.uri, "garmentImage") }
-                    is GarmentSource.Photo -> MultipartBody.Part.createFormData(
-                        "garmentImage",
-                        "garmentImage.jpg",
-                        garment.jpeg.toRequestBody("image/jpeg".toMediaType())
-                    )
-                    is GarmentSource.Remote -> {
-                        val image = productPageRepository.downloadImage(garment.imageUrl).getOrThrow()
-                        MultipartBody.Part.createFormData(
-                            "garmentImage",
-                            "garmentImage.jpg",
-                            image.bytes.toRequestBody(image.mimeType.toMediaType())
-                        )
-                    }
+                    is GarmentSource.Local -> uploadParts.garment { context.contentResolver.openInputStream(garment.uri) }
+                    is GarmentSource.Photo -> uploadParts.compressedGarment(garment.jpeg)
+                    is GarmentSource.Remote ->
+                        uploadParts.garment(productPageRepository.downloadImage(garment.imageUrl).getOrThrow().bytes)
                 }
                 val descBody = _garmentDesc.value.toRequestBody("text/plain".toMediaType())
                 vtonRepository.tryOn(personPart, garmentPart, descBody).getOrThrow()
@@ -185,11 +175,5 @@ class FittingViewModel @Inject constructor(
             }
             _isProcessing.value = false
         }
-    }
-
-    private fun uriToPart(context: Context, uri: Uri, fieldName: String): MultipartBody.Part {
-        val mimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("파일을 열 수 없습니다")
-        return MultipartBody.Part.createFormData(fieldName, "$fieldName.jpg", bytes.toRequestBody(mimeType.toMediaType()))
     }
 }

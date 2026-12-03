@@ -35,7 +35,8 @@ def _run_tryon(person_path: str, garment_path: str, garment_desc: str) -> str:
             garm_img=handle_file(garment_path),
             garment_des=garment_desc,
             is_checked=True,
-            is_checked_crop=False,
+            # FR-18: let the Space crop non-3:4 photos instead of stretching them
+            is_checked_crop=True,
             denoise_steps=30,
             seed=42,
             api_name="/tryon",
