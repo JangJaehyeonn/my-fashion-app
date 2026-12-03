@@ -22,6 +22,21 @@ openai_client = AsyncOpenAI(api_key=settings.openai_api_key)
 
 _anthropic_client: Any = None
 
+# Current Claude models think by default (adaptive) and thinking tokens count toward max_tokens, so a short task
+# can spend its whole budget thinking and return no text. These tasks need no reasoning, so thinking is turned off:
+# Haiku accepts "disabled", Sonnet only "between_tools" (no up-front thinking). Other Claude models keep adaptive
+# thinking but get extra output room so the answer still fits.
+_THINKING_OFF: dict[str, dict[str, str]] = {"haiku": {"type": "disabled"}, "sonnet": {"type": "between_tools"}}
+THINKING_HEADROOM_TOKENS = 4096
+
+
+def anthropic_thinking(model: str, max_tokens: int) -> tuple[dict[str, str] | None, int]:
+    """Returns (thinking setting or None for the model default, max_tokens to send)."""
+    for family, setting in _THINKING_OFF.items():
+        if family in model:
+            return setting, max_tokens
+    return None, max_tokens + THINKING_HEADROOM_TOKENS
+
 
 def anthropic_client() -> Any:
     """Created on first use only, so the SDK client never exists when no claude- model is configured."""
@@ -94,13 +109,16 @@ async def _complete_anthropic(
         content.append({"type": "image", "source": {"type": "base64", "media_type": image_mime, "data": _b64(image)}})
     content.append({"type": "text", "text": user})
 
+    thinking, budget = anthropic_thinking(model, max_tokens)
     kwargs: dict[str, Any] = {
         "model": model,
-        "max_tokens": max_tokens,
+        "max_tokens": budget,
         "messages": [{"role": "user", "content": content}],
     }
     if system:
         kwargs["system"] = system
+    if thinking is not None:
+        kwargs["extra_body"] = {"thinking": thinking}
 
     response = await anthropic_client().messages.create(**kwargs)
     text = "".join(block.text for block in response.content if getattr(block, "type", None) == "text")
