@@ -18,6 +18,12 @@ MODEL_ENV_NAMES: dict[str, str] = {
     "ai_model_diagnosis": "AI_MODEL_DIAGNOSIS",
 }
 
+# FR-36: virtual try-on engine (VTON_ENGINE). idm = HF Space IDM-VTON (the behaviour before the setting existed).
+VTON_ENGINE_IDM = "idm"
+VTON_ENGINE_GEMINI = "gemini"
+VTON_ENGINES = (VTON_ENGINE_IDM, VTON_ENGINE_GEMINI)
+DEFAULT_VTON_GEMINI_MODEL = "gemini-2.5-flash-image"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
@@ -36,7 +42,13 @@ class Settings(BaseSettings):
     ai_model_reason: str = DEFAULT_MODEL_REASON
     ai_model_diagnosis: str = DEFAULT_MODEL_DIAGNOSIS
 
-    @field_validator("ai_model_classify", "ai_model_select", "ai_model_reason", "ai_model_diagnosis", mode="before")
+    # FR-36: try-on engine and Gemini image model. GEMINI_API_KEY is only needed when VTON_ENGINE=gemini.
+    vton_engine: str = VTON_ENGINE_IDM
+    vton_gemini_model: str = DEFAULT_VTON_GEMINI_MODEL
+    gemini_api_key: str | None = None
+
+    @field_validator("ai_model_classify", "ai_model_select", "ai_model_reason", "ai_model_diagnosis",
+                     "vton_engine", "vton_gemini_model", mode="before")
     @classmethod
     def blank_model_uses_default(cls, value: Any, info: ValidationInfo) -> Any:
         """An empty AI_MODEL_* (e.g. left blank in .env) means 'not set', not a model named ''."""
@@ -52,6 +64,22 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"환경 변수 ANTHROPIC_API_KEY가 없습니다. {names}에 Claude 모델을 설정했다면 "
                 "ANTHROPIC_API_KEY를 넣거나 해당 변수를 OpenAI 모델로 바꿔 주세요."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def gemini_engine_needs_gemini_key(self) -> "Settings":
+        """FR-36: stop at startup on an unknown VTON_ENGINE or VTON_ENGINE=gemini without GEMINI_API_KEY."""
+        self.vton_engine = self.vton_engine.lower()
+        if self.vton_engine not in VTON_ENGINES:
+            raise ValueError(
+                f"환경 변수 VTON_ENGINE 값 '{self.vton_engine}'을(를) 알 수 없습니다. "
+                f"{' 또는 '.join(VTON_ENGINES)} 중 하나로 넣거나 비워 두세요 (기본 {VTON_ENGINE_IDM})."
+            )
+        if self.vton_engine == VTON_ENGINE_GEMINI and not (self.gemini_api_key or "").strip():
+            raise ValueError(
+                "환경 변수 GEMINI_API_KEY가 없습니다. VTON_ENGINE=gemini이면 GEMINI_API_KEY를 넣거나 "
+                "VTON_ENGINE을 비워 IDM-VTON을 쓰세요."
             )
         return self
 

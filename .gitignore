@@ -63,6 +63,9 @@ backend/uploads/
 
 # FR-34 옷 분류 평가: 실제 옷 사진과 그 정답·예측 파일은 커밋하지 않는다 (샘플은 evals/classify/sample/)
 evals/classify/photos/
+# FR-36 가상 피팅 평가: 전신·옷 사진, pairs.json, 결과 이미지·캐시, 리포트(사진이 들어간 HTML)는 커밋하지 않는다
+evals/vton/photos/
+evals/**/*.html
 evals/**/*.jpg
 evals/**/*.jpeg
 evals/**/*.png

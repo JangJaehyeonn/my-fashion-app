@@ -1,4 +1,4 @@
-# 평가 도구 (FR-24, FR-34)
+# 평가 도구 (FR-24, FR-34, FR-36)
 
 유사 옷 검색(FR-11)과 코디 수 규칙 엔진(FR-09)이 사람 판단과 얼마나 맞는지, 옷 분류 모델(FR-34)이 사람 정답과 얼마나 맞는지 재는 오프라인 도구다.
 저장소 루트에서 실행하고, 결과는 마크다운 리포트 한 파일로 남는다. 같은 입력이면 리포트도 같다 (실행 시각을 넣지 않는다).
@@ -112,7 +112,81 @@ python3 evals/classify/run.py --out classify-report.md
 | `AI_MODEL_REASON` | 살까 말까 이유 문장 `/ai/purchase-check/explain` | gpt-4o-mini |
 | `AI_MODEL_DIAGNOSIS` | 코디 진단 `/ai/diagnosis` | gpt-4o |
 
+## vton — 가상 피팅 엔진 비교 (FR-36)
+
+같은 전신 사진·옷 사진 쌍으로 가상 피팅 엔진(IDM-VTON, Gemini 이미지 모델들)의 결과 사진·성공 수·처리 시간·예상 비용을 비교한다.
+지금 엔진인 HF Space IDM-VTON은 비상업 라이선스라 출시 때 쓸 수 없어서, 출시 전에 바꿀 엔진을 고르는 용도다.
+결정 배경은 `docs/adr/0029-vton-engine-gemini.md`.
+
+```
+python3 evals/vton/run.py --out vton-report.html
+```
+
+리포트는 **HTML 한 파일**이고 사진이 파일 안에 들어간다. 같은 캐시면 같은 리포트다 (실행 시각을 넣지 않는다).
+
+### 1. 사진 폴더와 pairs.json 만들기
+1. `evals/vton/photos/`에 전신 사진과 옷 사진을 넣는다 (jpg·jpeg·png·webp·gif, 한 장 10MB 이하).
+   예: `photos/people/a.jpg`, `photos/clothes/knit-black.jpg`. 이 폴더 전체(사진·pairs.json·결과 이미지·캐시)와
+   `evals/` 아래 사진·HTML 파일은 `.gitignore`에 있어 **커밋되지 않는다**. 본인 동의를 받은 사진만 쓴다.
+2. 같은 폴더에 `pairs.json`을 쓴다. 비교할 (전신 사진, 옷 사진) 쌍마다 한 항목:
+   ```json
+   [
+     {"id": "a-knit", "person": "people/a.jpg", "garment": "clothes/knit-black.jpg", "garment_desc": "블랙 니트"},
+     {"id": "b-shirt", "person": "people/b.png", "garment": "clothes/shirt-white.png", "garment_desc": "화이트 셔츠"}
+   ]
+   ```
+   - `id`: 영문·숫자·`-`·`_` (결과 이미지 파일 이름이 된다, 중복 불가). 리포트는 id 순서로 줄을 놓는다.
+   - `person`·`garment`: 사진 폴더 기준 상대 경로 (`..`·절대 경로 불가).
+   - `garment_desc`: 옷 설명. 앱이 보내는 것과 같이 AI 서버로 보낸다 (IDM-VTON만 쓰고 Gemini는 고정 지시문만 쓴다).
+   - 상의·하의·원피스, 밝은·어두운 옷, 무늬·로고가 있는 옷을 섞어 10쌍 이상 만들면 차이가 잘 보인다.
+
+### 2. 엔진을 바꿔 가며 비교하는 순서
+`--live`일 때만 AI 서버 `/ai/vton`을 부른다. 쌍마다 한 번씩 부르고, 결과 이미지를 `--results`(기본 `photos/results/<실행 이름>/`)에,
+실행 하나를 결과 캐시(`--cache`, 기본 `photos/runs.json`)에 `--name` 이름으로 쌓은 뒤 리포트를 만든다.
+엔진·모델은 **AI 서버 환경변수**로 정해진다. `--name`은 그 값을 기록하는 이름표이므로 둘을 직접 맞춘다.
+이 도구는 API 키를 받지 않는다 (Gemini 키는 AI 서버에만 있다).
+
+1. 위 1번대로 사진과 `pairs.json`을 만든다.
+2. `ai-server/.env`에 `GEMINI_API_KEY`를 넣고 `VTON_ENGINE=gemini`, `VTON_GEMINI_MODEL=gemini-2.5-flash-image`로 두고
+   AI 서버를 띄운다. 코드가 바뀐 뒤 처음이면 이미지를 다시 빌드한다 (`docker compose build ai-server` 후 `docker compose up -d ai-server`).
+   ```
+   python3 evals/vton/run.py --live --name gemini-2.5-flash-image --out vton-report.html
+   ```
+3. `VTON_GEMINI_MODEL=gemini-3.1-flash-image`로 바꾸고 AI 서버를 다시 띄운다 (`docker compose up -d --force-recreate ai-server`).
+   ```
+   python3 evals/vton/run.py --live --name gemini-3.1-flash-image --out vton-report.html
+   ```
+   Google이 아직 미리보기 이름(예: `gemini-3.1-flash-image-preview`)으로만 제공하면 그 이름을 환경변수와 `--name`에 똑같이 쓴다
+   (단가는 이름 앞부분이 같은 `prices.json` 항목을 쓴다).
+4. `VTON_GEMINI_MODEL=gemini-3-pro-image`로 바꾸고 다시 띄운 뒤 `--name gemini-3-pro-image`로 돌린다.
+5. 마지막으로 `VTON_ENGINE`을 지우거나 `idm`으로 두고(지금 운영과 같은 IDM-VTON) 다시 띄운 뒤 `--name idm-vton`으로 돌린다.
+6. 리포트(`vton-report.html`)를 브라우저로 열어 요약 표(성공·실패 수, 장당 평균 처리 시간, 장당 예상 비용, 합계)와
+   쌍별 사진 비교(전신 사진·옷 사진·실행별 결과)를 본다. 리포트는 `--live` 없이 언제든 다시 만들 수 있고,
+   `--runs gemini-2.5-flash-image,idm-vton`으로 일부 실행만 고를 수 있다. 같은 `--name`으로 다시 돌리면 그 실행을 덮어쓴다.
+7. `pairs.json`에 쌍을 추가하면 각 실행을 `--live`로 다시 돌린다 (결과가 없는 쌍이 있으면 리포트가 실패하고 안내한다).
+
+- 호출 실패(AI 서버 503 등)는 '실패'로 기록되고 사진 칸에 이유(예: `HTTP 503`)와 걸린 시간이 나온다.
+  장당 평균 처리 시간은 실패한 호출을 포함한 평균이다. 호출 하나의 제한 시간은 300초다.
+- 예상 비용 = `prices.json`의 장당 단가 × 성공 장수. 단가는 AI 서버가 쓰는 가장 작은 해상도 기준 출력 이미지 값이고 입력 토큰 비용은 뺐다.
+  `prices.json`의 `checked`가 단가를 확인한 날짜다. 가격이 바뀌면 `source`에서 확인해 값과 날짜를 함께 고친다.
+  단가 파일에 없는 실행은 '단가 없음'으로 나오고 합계에서 빠진다.
+- **`--live` 없이는 네트워크를 쓰지 않는다.** 캐시와 사진 파일만 읽는다.
+
+### AI 서버 가상 피팅 환경변수 (FR-36)
+`ai-server/.env`에 넣는다 (`.env.example`에는 사람이 따로 추가한다). 바꾼 뒤 AI 서버를 다시 띄워야 반영된다.
+
+| 변수 | 뜻 | 기본값 |
+| --- | --- | --- |
+| `VTON_ENGINE` | `/ai/vton` 엔진. `idm` = HF Space IDM-VTON, `gemini` = Gemini 이미지 모델. 다른 값이면 기동이 멈춘다 | idm |
+| `VTON_GEMINI_MODEL` | `VTON_ENGINE=gemini`일 때 쓸 모델 (예: gemini-2.5-flash-image, gemini-3.1-flash-image, gemini-3-pro-image) | gemini-2.5-flash-image |
+| `GEMINI_API_KEY` | Gemini API 키. `VTON_ENGINE=gemini`이면 필수이고, 없으면 AI 서버가 빠진 변수 이름을 알리며 기동을 멈춘다 | 없음 |
+
+- 해상도 옵션이 있는 모델은 가장 작은 해상도를 쓴다: gemini-3.1-flash-image는 512(0.5K), gemini-3-pro-image는 1K.
+  gemini-2.5-flash-image는 옵션이 없다(1K 고정).
+- Gemini 호출 실패·이미지 없는 응답·안전 차단은 IDM-VTON 실패와 같은 503 응답이 되어 앱의 기존 실패 안내가 그대로 나온다.
+
 ## CI
 인수 테스트(`acceptance/phase4/test_fr24.py`)가 인자 없이 similarity·combos 도구를 돌려 샘플(캐시 기반)로만 확인한다.
 classify는 `ai-server/tests/test_evals_classify.py`가 샘플 캐시로 리포트 생성과 네트워크 미사용을 확인한다.
+vton은 `ai-server/tests/test_evals_vton.py`가 코드로 만든 1×1 PNG와 캐시로 리포트 생성만 확인하고, 네트워크를 막아 외부 호출이 없음을 확인한다.
 단위 테스트는 `ai-server/tests/test_evals_*.py`에 있다.
