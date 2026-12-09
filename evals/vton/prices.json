@@ -1,0 +1,12 @@
+{
+  "checked": "2026-12-09",
+  "currency": "USD",
+  "source": "https://ai.google.dev/gemini-api/docs/pricing",
+  "note": "출력 이미지 1장 단가(AI 서버가 쓰는 가장 작은 해상도 기준). 입력 이미지·지시문 토큰 비용은 장당 1센트 미만이라 넣지 않았다. 실행 전에 source에서 다시 확인하고 checked를 고친다.",
+  "models": {
+    "gemini-2.5-flash-image": {"per_image": 0.039, "resolution": "1K (고정)"},
+    "gemini-3.1-flash-image": {"per_image": 0.045, "resolution": "512 (0.5K)"},
+    "gemini-3-pro-image": {"per_image": 0.134, "resolution": "1K"},
+    "idm-vton": {"per_image": 0.0, "resolution": "HF Space 무료 (비상업 라이선스, 출시 불가)"}
+  }
+}

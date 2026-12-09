@@ -25,7 +25,9 @@ async def try_on(
         raise HTTPException(status_code=400, detail="이미지 크기는 10MB 이하여야 합니다.")
 
     try:
-        result_base64 = await virtual_try_on(person_bytes, garment_bytes, garment_desc)
+        result_base64 = await virtual_try_on(
+            person_bytes, garment_bytes, garment_desc, person_image.content_type, garment_image.content_type
+        )
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"가상 피팅 생성에 실패했습니다: {e}")
 
