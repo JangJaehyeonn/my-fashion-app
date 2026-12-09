@@ -17,6 +17,7 @@ import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.data.repository.WearRepository
+import com.fashionapp.ui.navigation.MutableClock
 import com.fashionapp.ui.purchase.FakeCompressor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +36,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ClosetViewModelTest {
@@ -44,6 +47,10 @@ class ClosetViewModelTest {
     private val wearApi = FakeWearApi()
     private val closetChanges = ClosetChanges()
     private val sampleApi = FakeSampleClosetApi()
+
+    // Fixed "today" (UTC clock): shirt, registered 2026-11-01, is exactly 30 days old
+    private val clock = MutableClock(Instant.parse("2026-12-01T03:00:00Z"))
+    private val today = LocalDate.of(2026, 12, 1)
 
     // Server values: combos and wear counts are shown as sent
     private val knit = piece("knit", ClothesCategory.TOP, combos = 6, wears = 3, lastWorn = "2026-11-10", created = "2026-10-01T10:00:00")
@@ -70,7 +77,7 @@ class ClosetViewModelTest {
         clothesApi.clothes = listOf(knit, shirt, jeans, boots, unknown)
         val vm = ClosetViewModel(
             ClothesRepository(clothesApi), ProductPageRepository(), closetChanges, WearRepository(wearApi),
-            FakeCompressor(), SampleClosetRepository(sampleApi)
+            FakeCompressor(), SampleClosetRepository(sampleApi), clock
         )
         // WhileSubscribed state flows only compute while collected
         vm.filteredClothes.launchIn(backgroundScope)
@@ -166,8 +173,8 @@ class ClosetViewModelTest {
 
         assertEquals(6, vm.filteredClothes.value.size)
         assertEquals(setOf("bought"), vm.boughtIds.value)
-        assertEquals(ClothesBadge.NEW, ClosetList.badge(bought, vm.boughtIds.value))
-        assertNull(ClosetList.badge(knit, vm.boughtIds.value))
+        assertEquals(ClothesBadge.NEW, ClosetList.badge(bought, vm.boughtIds.value, today))
+        assertNull(ClosetList.badge(knit, vm.boughtIds.value, today))
     }
 
     // ---- card badges and labels ----
@@ -177,13 +184,100 @@ class ClosetViewModelTest {
         val bought = setOf("x")
         val base = piece("x", ClothesCategory.TOP, combos = 1, wears = 0, lastWorn = null, created = "2026-11-01T00:00:00")
 
-        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(base.copy(status = "LAUNDRY", classificationFailed = true), bought))
-        assertEquals(ClothesBadge.UNCLASSIFIED, ClosetList.badge(base.copy(category = ClothesCategory.UNCLASSIFIED), bought))
-        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(base, bought))
-        assertEquals(ClothesBadge.NEW, ClosetList.badge(base.copy(wearCount = 1), bought))
-        assertNull(ClosetList.badge(base.copy(wearCount = 1), emptySet()))
+        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(base.copy(status = "LAUNDRY", classificationFailed = true), bought, today))
+        assertEquals(ClothesBadge.UNCLASSIFIED, ClosetList.badge(base.copy(category = ClothesCategory.UNCLASSIFIED), bought, today))
+        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(base, bought, today))
+        assertEquals(ClothesBadge.NEW, ClosetList.badge(base.copy(wearCount = 1), bought, today))
+        assertNull(ClosetList.badge(base.copy(wearCount = 1), emptySet(), today))
         // Unknown wear count is not treated as zero
-        assertNull(ClosetList.badge(base.copy(wearCount = null), emptySet()))
+        assertNull(ClosetList.badge(base.copy(wearCount = null), emptySet(), today))
+    }
+
+    // ---- "잘 안 입는 옷" grace period: 30 days after createdAt (ui-spec) ----
+
+    private fun neverWorn(id: String, created: String?) = piece(id, ClothesCategory.TOP, combos = 1, wears = 0, lastWorn = null, created = "x")
+        .copy(createdAt = created)
+
+    @Test
+    fun `a never-worn piece registered 29 days ago has no unworn badge and is not counted`() = runTest(dispatcher) {
+        val vm = loaded()
+        val day29 = neverWorn("day29", "2026-11-02T23:59:00")
+        clothesApi.clothes = listOf(day29)
+        vm.loadClothes()
+        advanceUntilIdle()
+
+        assertNull(ClosetList.badge(day29, emptySet(), vm.today.value))
+        assertEquals(0, vm.summary.value.unwornCount)
+    }
+
+    @Test
+    fun `a never-worn piece registered 30 days ago gets the badge and is counted`() = runTest(dispatcher) {
+        val vm = loaded()
+        val day30 = neverWorn("day30", "2026-11-01T00:00:00")
+        clothesApi.clothes = listOf(day30)
+        vm.loadClothes()
+        advanceUntilIdle()
+
+        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(day30, emptySet(), vm.today.value))
+        assertEquals(1, vm.summary.value.unwornCount)
+    }
+
+    @Test
+    fun `a piece just registered is not unworn, and becomes unworn once the clock passes 30 days`() = runTest(dispatcher) {
+        val vm = loaded()
+        val fresh = neverWorn("fresh", "2026-12-01T09:00:00")
+        clothesApi.clothes = listOf(fresh)
+        vm.loadClothes()
+        advanceUntilIdle()
+        assertNull(ClosetList.badge(fresh, emptySet(), vm.today.value))
+        assertEquals(0, vm.summary.value.unwornCount)
+
+        clock.now = Instant.parse("2026-12-31T03:00:00Z")
+        vm.loadClothes()
+        advanceUntilIdle()
+        assertEquals(LocalDate.of(2026, 12, 31), vm.today.value)
+        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(fresh, emptySet(), vm.today.value))
+        assertEquals(1, vm.summary.value.unwornCount)
+    }
+
+    @Test
+    fun `a piece worn at least once is never unworn whatever its registration date`() = runTest(dispatcher) {
+        val vm = loaded()
+        val old = piece("old", ClothesCategory.TOP, combos = 1, wears = 1, lastWorn = "2025-01-01", created = "2024-01-01T00:00:00")
+        val fresh = piece("fresh", ClothesCategory.TOP, combos = 1, wears = 1, lastWorn = "2026-12-01", created = "2026-12-01T00:00:00")
+        clothesApi.clothes = listOf(old, fresh)
+        vm.loadClothes()
+        advanceUntilIdle()
+
+        assertNull(ClosetList.badge(old, emptySet(), today))
+        assertNull(ClosetList.badge(fresh, emptySet(), today))
+        assertEquals(0, vm.summary.value.unwornCount)
+    }
+
+    @Test
+    fun `a piece without a readable createdAt is not unworn`() = runTest(dispatcher) {
+        val vm = loaded()
+        val noDate = neverWorn("noDate", null)
+        val badDate = neverWorn("badDate", "unknown")
+        clothesApi.clothes = listOf(noDate, badDate)
+        vm.loadClothes()
+        advanceUntilIdle()
+
+        assertNull(ClosetList.badge(noDate, emptySet(), today))
+        assertNull(ClosetList.badge(badDate, emptySet(), today))
+        assertEquals(0, vm.summary.value.unwornCount)
+    }
+
+    @Test
+    fun `old never-worn laundry, unclassified and sample pieces keep their own badge first`() {
+        val old = neverWorn("old", "2026-01-01T00:00:00")
+        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(old, setOf("old"), today))
+        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(old.copy(status = "LAUNDRY"), setOf("old"), today))
+        assertEquals(ClothesBadge.UNCLASSIFIED, ClosetList.badge(old.copy(classificationFailed = true), setOf("old"), today))
+        assertEquals(ClothesBadge.SAMPLE, ClosetList.badge(old.copy(isSample = true), setOf("old"), today))
+        // A just-bought piece that is not yet unworn keeps NEW
+        val boughtToday = neverWorn("new", "2026-12-01T10:00:00")
+        assertEquals(ClothesBadge.NEW, ClosetList.badge(boughtToday, setOf("new"), today))
     }
 
     @Test
@@ -216,7 +310,7 @@ class ClosetViewModelTest {
 
         val vm = withLaundry()
         assertEquals(2, vm.laundryCount.value)
-        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(vm.filteredClothes.value.first { it.id == "knit" }, emptySet()))
+        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(vm.filteredClothes.value.first { it.id == "knit" }, emptySet(), today))
     }
 
     @Test
@@ -248,7 +342,7 @@ class ClosetViewModelTest {
         assertEquals(listOf(ClothesStatusRequest(listOf("knit", "jeans"), "AVAILABLE")), clothesApi.statusRequests)
         assertEquals(0, vm.laundryCount.value)
         assertFalse(vm.laundryOnly.value)
-        assertTrue(vm.filteredClothes.value.none { ClosetList.badge(it, emptySet()) == ClothesBadge.LAUNDRY })
+        assertTrue(vm.filteredClothes.value.none { ClosetList.badge(it, emptySet(), today) == ClothesBadge.LAUNDRY })
         assertEquals("세탁을 끝냈어요. 2벌을 다시 입을 수 있어요", vm.message.value)
     }
 
@@ -356,11 +450,11 @@ class ClosetViewModelTest {
         val base = sample("x", ClothesCategory.TOP)
         val bought = setOf("x")
 
-        assertEquals(ClothesBadge.SAMPLE, ClosetList.badge(base, bought))
+        assertEquals(ClothesBadge.SAMPLE, ClosetList.badge(base, bought, today))
         assertEquals("샘플", ClothesBadge.SAMPLE.label)
-        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(base.copy(status = "LAUNDRY"), bought))
-        assertEquals(ClothesBadge.UNCLASSIFIED, ClosetList.badge(base.copy(classificationFailed = true), bought))
-        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(base.copy(isSample = false), bought))
+        assertEquals(ClothesBadge.LAUNDRY, ClosetList.badge(base.copy(status = "LAUNDRY"), bought, today))
+        assertEquals(ClothesBadge.UNCLASSIFIED, ClosetList.badge(base.copy(classificationFailed = true), bought, today))
+        assertEquals(ClothesBadge.UNWORN, ClosetList.badge(base.copy(isSample = false, createdAt = "2026-11-01T10:00:00"), bought, today))
     }
 
     @Test
