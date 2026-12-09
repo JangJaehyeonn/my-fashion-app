@@ -83,6 +83,7 @@ fun ClosetScreen(
     val counts by viewModel.countByCategory.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val sort by viewModel.sort.collectAsState()
+    val today by viewModel.today.collectAsState()
     val summary by viewModel.summary.collectAsState()
     val boughtIds by viewModel.boughtIds.collectAsState()
     val laundryCount by viewModel.laundryCount.collectAsState()
@@ -276,7 +277,7 @@ fun ClosetScreen(
                     items(clothes, key = { it.id }) { item ->
                         ClothesCard(
                             item,
-                            badge = ClosetList.badge(item, boughtIds),
+                            badge = ClosetList.badge(item, boughtIds, today),
                             onClick = { onOpenClothes(item) },
                             onDelete = { deleteTarget = item }
                         )

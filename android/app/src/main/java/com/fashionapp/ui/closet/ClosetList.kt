@@ -2,6 +2,8 @@ package com.fashionapp.ui.closet
 
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /** FR-19 sort orders of the closet grid. */
 enum class ClosetSort(val label: String) {
@@ -20,7 +22,7 @@ enum class ClothesBadge(val label: String) {
     NEW("NEW")
 }
 
-/** Summary row: combos the closet can make, wears this month, classified pieces never worn. */
+/** Summary row: combos the closet can make, wears this month, classified pieces never worn after the grace period. */
 data class ClosetSummaryRow(
     val comboCount: Int? = null,
     val monthWearCount: Int? = null,
@@ -35,8 +37,24 @@ object ClosetList {
 
     private val TIE_BREAK: Comparator<Clothes> = RECENT_FIRST.thenBy { it.id }
 
-    /** Classified, the server says it was never worn. Unknown (null) counts are not treated as zero. */
-    fun isUnworn(clothes: Clothes): Boolean = !clothes.isUnclassified && clothes.wearCount == 0
+    /** A piece registered fewer days ago than this has not had a chance to be worn yet (ui-spec). */
+    const val UNWORN_GRACE_DAYS = 30L
+
+    /**
+     * Classified, registered at least [UNWORN_GRACE_DAYS] days before [today] and the server says it was never worn.
+     * Unknown (null) counts and a missing or unreadable createdAt are not treated as unworn.
+     */
+    fun isUnworn(clothes: Clothes, today: LocalDate): Boolean {
+        if (clothes.isUnclassified || clothes.wearCount != 0) return false
+        val registered = registeredDate(clothes.createdAt) ?: return false
+        return ChronoUnit.DAYS.between(registered, today) >= UNWORN_GRACE_DAYS
+    }
+
+    fun unwornCount(clothes: List<Clothes>, today: LocalDate): Int = clothes.count { isUnworn(it, today) }
+
+    // createdAt is ISO-8601 ("2026-11-01T10:00:00", maybe with an offset); the date part is enough for whole days
+    private fun registeredDate(createdAt: String?): LocalDate? =
+        createdAt?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.substring(0, 10)) }.getOrNull() }
 
     /** [laundryOnly] (FR-30 laundry basket chip) shows only pieces in the laundry, across all categories. */
     fun filter(clothes: List<Clothes>, category: ClothesCategory?, laundryOnly: Boolean = false): List<Clothes> = when {
@@ -64,11 +82,11 @@ object ClosetList {
         ClosetSort.RECENT -> TIE_BREAK
     }
 
-    fun badge(clothes: Clothes, boughtIds: Set<String>): ClothesBadge? = when {
+    fun badge(clothes: Clothes, boughtIds: Set<String>, today: LocalDate): ClothesBadge? = when {
         clothes.isInLaundry -> ClothesBadge.LAUNDRY
         clothes.isUnclassified -> ClothesBadge.UNCLASSIFIED
         clothes.isSample -> ClothesBadge.SAMPLE
-        isUnworn(clothes) -> ClothesBadge.UNWORN
+        isUnworn(clothes, today) -> ClothesBadge.UNWORN
         clothes.id in boughtIds -> ClothesBadge.NEW
         else -> null
     }

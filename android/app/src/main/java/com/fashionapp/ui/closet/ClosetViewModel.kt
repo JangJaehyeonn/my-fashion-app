@@ -30,6 +30,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.Clock
+import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
@@ -39,8 +41,13 @@ class ClosetViewModel @Inject constructor(
     private val closetChanges: ClosetChanges,
     private val wearRepository: WearRepository,
     private val compressor: UploadImageCompressor,
-    private val sampleClosetRepository: SampleClosetRepository
+    private val sampleClosetRepository: SampleClosetRepository,
+    private val clock: Clock
 ) : ViewModel() {
+
+    /** FR-19: today's date for the "잘 안 입는 옷" grace period; refreshed on every closet load. */
+    private val _today = MutableStateFlow(LocalDate.now(clock))
+    val today: StateFlow<LocalDate> = _today.asStateFlow()
 
     private val _clothes = MutableStateFlow<List<Clothes>>(emptyList())
 
@@ -97,8 +104,8 @@ class ClosetViewModel @Inject constructor(
     private val _monthWearCount = MutableStateFlow<Int?>(null)
 
     val summary: StateFlow<ClosetSummaryRow> =
-        combine(_clothes, _comboCount, _monthWearCount) { clothes, combos, month ->
-            ClosetSummaryRow(combos, month, clothes.count(ClosetList::isUnworn))
+        combine(_clothes, _comboCount, _monthWearCount, _today) { clothes, combos, month, today ->
+            ClosetSummaryRow(combos, month, ClosetList.unwornCount(clothes, today))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClosetSummaryRow())
 
     private val _isLoading = MutableStateFlow(false)
@@ -119,6 +126,7 @@ class ClosetViewModel @Inject constructor(
     fun loadClothes() {
         viewModelScope.launch {
             _isLoading.value = true
+            _today.value = LocalDate.now(clock)
             clothesRepository.getMyClothes()
                 .onSuccess { clothes ->
                     _clothes.value = clothes
