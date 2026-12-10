@@ -51,6 +51,8 @@ internal class FakeAuthApi : AuthApi {
     var confirmAgeError: Throwable? = null
     val signupRequests = mutableListOf<SignupRequest>()
     val ageConfirmations = mutableListOf<AgeConfirmationRequest>()
+    /** The signed-in user's id returned by getMyProfile; null makes getMyProfile fail (user unknown). */
+    var profileId: String? = testProfile.id
 
     private val tokens = TokenResponse("access", "refresh")
 
@@ -69,7 +71,10 @@ internal class FakeAuthApi : AuthApi {
         return ApiResponse(true, testProfile, null)
     }
 
-    override suspend fun getMyProfile(): ApiResponse<UserProfile> = ApiResponse(true, testProfile.copy(ageConfirmedAt = null), null)
+    override suspend fun getMyProfile(): ApiResponse<UserProfile> {
+        val id = profileId ?: throw httpError(401, "unauthorized")
+        return ApiResponse(true, testProfile.copy(id = id, ageConfirmedAt = null), null)
+    }
     override suspend fun deleteAccount(): ApiResponse<Unit> = ApiResponse(true, Unit, null)
 
     override suspend fun exchange(request: ExchangeRequest): ApiResponse<TokenResponse> = error("unused")

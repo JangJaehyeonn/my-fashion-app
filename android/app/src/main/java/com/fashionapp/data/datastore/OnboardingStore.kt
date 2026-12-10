@@ -5,9 +5,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** FR-22: the last day ("YYYY-MM-DD") the user chose "나중에 하기" on the onboarding screen. */
+/**
+ * FR-22: per user, the last day ("YYYY-MM-DD") that user chose "나중에 하기" on the onboarding screen.
+ * Kept per user id so one account's choice does not hide the onboarding from another account on the same device.
+ */
 interface OnboardingStore {
-    var dismissedDate: String?
+    fun dismissedDate(userId: String): String?
+    fun setDismissedDate(userId: String, date: String)
 }
 
 @Singleton
@@ -16,12 +20,17 @@ class OnboardingPrefs @Inject constructor(
 ) : OnboardingStore {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    override var dismissedDate: String?
-        get() = prefs.getString(KEY_DISMISSED, null)
-        set(value) = prefs.edit().putString(KEY_DISMISSED, value).apply()
+    override fun dismissedDate(userId: String): String? = prefs.getString(key(userId), null)
+
+    override fun setDismissedDate(userId: String, date: String) {
+        prefs.edit().putString(key(userId), date).apply()
+    }
+
+    // The old device-wide "dismissed_date" key is ignored on purpose (no migration).
+    private fun key(userId: String) = KEY_DISMISSED_PREFIX + userId
 
     private companion object {
         const val PREFS = "onboarding"
-        const val KEY_DISMISSED = "dismissed_date"
+        const val KEY_DISMISSED_PREFIX = "dismissed_date_"
     }
 }
