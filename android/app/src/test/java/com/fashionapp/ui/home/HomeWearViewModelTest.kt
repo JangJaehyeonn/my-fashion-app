@@ -266,6 +266,9 @@ class HomeWearViewModelTest {
 }
 
 private class FakeLaundryClothesApi : ClothesApi {
+    override suspend fun getNextBest(): com.fashionapp.data.model.ApiResponse<List<com.fashionapp.data.model.NextBest>> =
+        error("unused")
+
     var fail = false
     val requests = mutableListOf<ClothesStatusRequest>()
 

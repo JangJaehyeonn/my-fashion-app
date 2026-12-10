@@ -213,7 +213,10 @@ data class Clothes(
     // FR-27: can be worn now (available, not in cooldown, classified). null = old server
     val available: Boolean? = null,
     // FR-32: piece from the sample closet (false for real pieces and old servers)
-    val isSample: Boolean = false
+    val isSample: Boolean = false,
+    // FR-42: total combos of the closet just before and after this piece was registered (POST /api/clothes only)
+    val comboCountBefore: Int? = null,
+    val comboCountAfter: Int? = null
 ) {
     /** FR-27: the piece is in the laundry basket. */
     val isInLaundry: Boolean
@@ -223,6 +226,14 @@ data class Clothes(
     val isUnclassified: Boolean
         get() = classificationFailed || category == ClothesCategory.UNCLASSIFIED
 }
+
+// FR-42 GET /api/clothes/next-best: pieces of the category now and the most combos one more piece could add.
+// category is null for a name this app does not know.
+data class NextBest(
+    val category: ClothesCategory?,
+    val count: Int,
+    val maxPlus: Int
+)
 
 // FR-32 POST/DELETE /api/clothes/sample
 data class SampleClosetResult(

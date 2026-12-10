@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.image.BackgroundNotice
 import com.fashionapp.data.image.CompressedUpload
 import com.fashionapp.data.image.UploadImageCompressor
+import com.fashionapp.data.model.Clothes
+import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OnboardingGate
 import com.fashionapp.data.repository.SampleClosetRepository
+import com.fashionapp.ui.common.ComboHint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,33 +31,64 @@ class PickedPhoto(val open: () -> InputStream?, val mimeType: String?)
 /** Upload in progress: [current] is the 1-based photo number being registered. */
 data class OnboardingUpload(val current: Int, val total: Int)
 
+/** FR-42: one of the three first-combo slots; [imageUrl] is the first piece of that kind, null while empty. */
+data class OnboardingSlot(val category: ClothesCategory, val imageUrl: String?) {
+    val isFilled: Boolean
+        get() = imageUrl != null
+}
+
 data class OnboardingState(
-    /** null until the closet size is loaded. */
-    val closetCount: Int? = null,
+    /** null until the closet is loaded. */
+    val closet: List<Clothes>? = null,
     val upload: OnboardingUpload? = null,
     val message: String? = null,
     /** FR-32: the sample closet is being created. */
     val isCreatingSample: Boolean = false
 ) {
-    /** Progress shown as "3/5"; never above the goal. */
+    /** FR-42: top, bottom and shoes slots, in that order. */
+    val slots: List<OnboardingSlot>
+        get() = ComboHint.REQUIRED.map { kind ->
+            OnboardingSlot(kind, closet.orEmpty().firstOrNull { !it.isUnclassified && it.category == kind }?.imageUrl)
+        }
+
+    /** Kinds still missing for the first combo, in slot order. */
+    val missing: List<ClothesCategory>
+        get() = slots.filterNot { it.isFilled }.map { it.category }
+
     val progress: Int
-        get() = (closetCount ?: 0).coerceAtMost(GOAL)
+        get() = GOAL - missing.size
 
+    /** "1 / 3" above the slots. */
     val progressText: String
-        get() = "$progress/$GOAL"
+        get() = "$progress / $GOAL"
 
+    /** All three kinds are there: the onboarding closes and the 코디 tab opens. */
     val isComplete: Boolean
-        get() = (closetCount ?: 0) >= GOAL
+        get() = closet != null && missing.isEmpty()
 
     val title: String
-        get() = if (isComplete) TITLE_DONE else TITLE_START
+        get() = TITLE
 
-    /** Line right under the title: what '살까 말까' does before the goal, where to go once it is reached. */
     val description: String
-        get() = if (isComplete) DESCRIPTION_DONE else DESCRIPTION_START
+        get() = DESCRIPTION
+
+    /**
+     * Lavender box under the slots: "지금 신발 1벌만 등록하면 코디 1개가 생겨요", or with several kinds missing
+     * "하의·신발을 1벌씩 등록하면 코디가 생겨요". Null once complete.
+     */
+    val hint: String?
+        get() = when (missing.size) {
+            0 -> null
+            1 -> "지금 ${missing.single().label} 1벌만 등록하면 코디 1개가 생겨요"
+            else -> missing.joinToString("·") { it.label }.let { "$it${ComboHint.objectParticle(it)} 1벌씩 등록하면 코디가 생겨요" }
+        }
+
+    /** Main button "신발 등록하기" for the first missing kind. */
+    val primaryButtonText: String
+        get() = missing.firstOrNull()?.let { "${it.label} 등록하기" } ?: REGISTER_BUTTON
 
     val canPick: Boolean
-        get() = closetCount != null && !isComplete && upload == null && !isCreatingSample
+        get() = closet != null && !isComplete && upload == null && !isCreatingSample
 
     /** FR-32 "샘플 옷장으로 먼저 써보기": usable on the same conditions as the gallery button. */
     val canUseSample: Boolean
@@ -67,18 +101,16 @@ data class OnboardingState(
         get() = upload?.let { if (it.total > 1) "${it.current}/${it.total}벌째 등록하는 중…" else "옷을 등록하는 중…" }
 
     companion object {
-        const val GOAL = OnboardingGate.MIN_CLOSET_SIZE
-        const val TITLE_START = "옷 5벌만 등록하면 살까 말까를 쓸 수 있어요"
-        const val TITLE_DONE = "이제 살까 말까를 써볼 수 있어요"
-        const val DESCRIPTION_START =
-            "매장에서 살까 고민되는 옷을 찍으면, 내 옷장에 비슷한 옷이 있는지와 사면 코디가 몇 개 늘어나는지 알려드려요."
-        const val DESCRIPTION_DONE = "비교 탭에서 고민되는 옷을 찍어 보세요."
+        const val GOAL = 3
+        const val TITLE = "상의·하의·신발 1벌씩이면 첫 코디가 생겨요"
+        const val DESCRIPTION = "옷장을 다 옮기지 않아도 돼요. 3벌이면 살까 말까와 오늘 코디를 바로 써볼 수 있어요."
+        const val REGISTER_BUTTON = "옷 등록하기"
         const val SAMPLE_BUTTON = "샘플 옷장으로 먼저 써보기"
         const val SAMPLE_CREATING = "샘플 옷장을 만드는 중…"
     }
 }
 
-/** FR-22: first-run onboarding. Registers gallery photos one by one and counts toward 5 pieces. */
+/** FR-22/FR-42: first-run onboarding. Registers gallery photos one by one toward the first combo (top, bottom, shoes). */
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val clothesRepository: ClothesRepository,
@@ -98,8 +130,8 @@ class OnboardingViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             clothesRepository.getMyClothes()
-                .onSuccess { clothes -> _state.update { it.copy(closetCount = clothes.size) } }
-                .onFailure { _state.update { it.copy(closetCount = it.closetCount ?: 0, message = MSG_LOAD_FAILED) } }
+                .onSuccess { clothes -> _state.update { it.copy(closet = clothes) } }
+                .onFailure { _state.update { it.copy(closet = it.closet ?: emptyList(), message = MSG_LOAD_FAILED) } }
         }
     }
 
@@ -111,10 +143,10 @@ class OnboardingViewModel @Inject constructor(
             var originals = 0
             photos.forEachIndexed { index, photo ->
                 _state.update { it.copy(upload = OnboardingUpload(index + 1, photos.size)) }
-                runCatching { upload(photo) }.onSuccess { backgroundFailed ->
+                runCatching { upload(photo) }.onSuccess { (piece, backgroundFailed) ->
                     added++
                     if (backgroundFailed) originals++
-                    _state.update { it.copy(closetCount = (it.closetCount ?: 0) + 1) }
+                    _state.update { it.copy(closet = it.closet.orEmpty() + piece) }
                 }
             }
             val failed = photos.size - added
@@ -128,7 +160,7 @@ class OnboardingViewModel @Inject constructor(
 
     /**
      * FR-32: the server adds the 8 sample pieces (only once; existing samples are kept) and the closet is reloaded so
-     * the progress shows the real size.
+     * the slots show the real closet.
      */
     fun createSampleCloset() {
         if (!_state.value.canUseSample) return
@@ -136,10 +168,8 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             sampleClosetRepository.create()
                 .onSuccess {
-                    val count = clothesRepository.getMyClothes().getOrNull()?.size
-                    _state.update { s ->
-                        s.copy(isCreatingSample = false, closetCount = count ?: ((s.closetCount ?: 0) + it.sampleCount))
-                    }
+                    val closet = clothesRepository.getMyClothes().getOrNull()
+                    _state.update { s -> s.copy(isCreatingSample = false, closet = closet ?: s.closet) }
                     closetChanges.notifyChanged()
                 }
                 .onFailure { _state.update { it.copy(isCreatingSample = false, message = MSG_SAMPLE_FAILED) } }
@@ -153,12 +183,11 @@ class OnboardingViewModel @Inject constructor(
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
-    /** Registers one photo; true when its background could not be removed (FR-39). */
-    private suspend fun upload(photo: PickedPhoto): Boolean {
+    /** Registers one photo: the registered piece and whether its background could not be removed (FR-39). */
+    private suspend fun upload(photo: PickedPhoto): Pair<Clothes, Boolean> {
         val (upload, mimeType) = prepare(photo)
         val part = MultipartBody.Part.createFormData("image", "clothes.jpg", upload.bytes.toRequestBody(mimeType.toMediaType()))
-        clothesRepository.register(part).getOrThrow()
-        return upload.backgroundFailed
+        return clothesRepository.register(part).getOrThrow() to upload.backgroundFailed
     }
 
     // Same as the closet tab: compressed JPEG (with FR-21 background removal), or the original when compression fails

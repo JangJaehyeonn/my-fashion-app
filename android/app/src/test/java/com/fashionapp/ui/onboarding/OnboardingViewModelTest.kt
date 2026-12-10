@@ -102,8 +102,8 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `an account with 5 or more clothes does not see the onboarding`() = runTest(dispatcher) {
-        api.count = 5
+    fun `FR-42 an account with a top, a bottom and shoes does not see the onboarding`() = runTest(dispatcher) {
+        api.count = 3
         val vm = mainViewModel()
         val events = navEvents(vm)
 
@@ -115,8 +115,14 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `4 clothes still shows the onboarding`() = runTest(dispatcher) {
-        api.count = 4
+    fun `FR-42 many clothes without shoes still show the onboarding`() = runTest(dispatcher) {
+        api.categories = listOf(ClothesCategory.TOP, ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.OUTER, ClothesCategory.ETC)
+        assertEquals(true, gate.shouldShow())
+    }
+
+    @Test
+    fun `FR-42 an unclassified piece does not fill a slot`() = runTest(dispatcher) {
+        api.categories = listOf(ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.UNCLASSIFIED)
         assertEquals(true, gate.shouldShow())
     }
 
@@ -249,100 +255,105 @@ class OnboardingViewModelTest {
     // ---- progress
 
     @Test
-    fun `progress starts from the current closet size`() = runTest(dispatcher) {
-        api.count = 3
+    fun `FR-42 an empty closet shows three empty slots, the goal title and both kinds of guidance`() = runTest(dispatcher) {
+        api.count = 0
         val state = onboarding().state.value
 
-        assertEquals(3, state.closetCount)
-        assertEquals("3/5", state.progressText)
+        assertEquals("0 / 3", state.progressText)
+        assertEquals(
+            listOf(ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.SHOES),
+            state.slots.map { it.category }
+        )
+        assertTrue(state.slots.none { it.isFilled })
+        assertEquals("상의·하의·신발 1벌씩이면 첫 코디가 생겨요", state.title)
+        assertEquals("옷장을 다 옮기지 않아도 돼요. 3벌이면 살까 말까와 오늘 코디를 바로 써볼 수 있어요.", state.description)
+        assertEquals("상의·하의·신발을 1벌씩 등록하면 코디가 생겨요", state.hint)
+        assertEquals("상의 등록하기", state.primaryButtonText)
         assertFalse(state.isComplete)
-        assertEquals(OnboardingState.TITLE_START, state.title)
-        assertEquals("옷 5벌만 등록하면 살까 말까를 쓸 수 있어요", state.title)
         assertTrue(state.canPick)
     }
 
-    // ---- description under the title
-
     @Test
-    fun `under 5 pieces the line under the title explains what 살까 말까 does`() = runTest(dispatcher) {
-        api.count = 4
+    fun `FR-42 slots show the photo of the first piece of each kind and the hint names what is missing`() = runTest(dispatcher) {
+        api.categories = listOf(ClothesCategory.BOTTOM, ClothesCategory.OUTER, ClothesCategory.UNCLASSIFIED)
         val state = onboarding().state.value
 
-        assertEquals(OnboardingState.DESCRIPTION_START, state.description)
-        assertEquals(
-            "매장에서 살까 고민되는 옷을 찍으면, 내 옷장에 비슷한 옷이 있는지와 사면 코디가 몇 개 늘어나는지 알려드려요.",
-            state.description
-        )
+        assertEquals("1 / 3", state.progressText)
+        assertEquals(listOf(null, "/api/images/c1.jpg", null), state.slots.map { it.imageUrl })
+        assertEquals(listOf(ClothesCategory.TOP, ClothesCategory.SHOES), state.missing)
+        assertEquals("상의·신발을 1벌씩 등록하면 코디가 생겨요", state.hint)
+        assertEquals("상의 등록하기", state.primaryButtonText)
     }
 
     @Test
-    fun `reaching 5 pieces switches the line to the shopping tab guide`() = runTest(dispatcher) {
-        api.count = 4
-        val vm = onboarding()
-        assertEquals(OnboardingState.DESCRIPTION_START, vm.state.value.description)
+    fun `FR-42 with one kind missing the hint says one more piece makes a combo`() = runTest(dispatcher) {
+        api.count = 2
+        val state = onboarding().state.value
 
-        vm.registerAll(listOf(photo()))
-        advanceUntilIdle()
-
-        val done = vm.state.value
-        assertTrue(done.isComplete)
-        assertEquals("이제 살까 말까를 써볼 수 있어요", done.title)
-        assertEquals(OnboardingState.DESCRIPTION_DONE, done.description)
-        assertEquals("비교 탭에서 고민되는 옷을 찍어 보세요.", done.description)
+        assertEquals("2 / 3", state.progressText)
+        assertEquals("지금 신발 1벌만 등록하면 코디 1개가 생겨요", state.hint)
+        assertEquals("신발 등록하기", state.primaryButtonText)
     }
 
     @Test
-    fun `the description follows the closet size, including before it is loaded`() {
-        assertEquals(OnboardingState.DESCRIPTION_START, OnboardingState(closetCount = null).description)
-        assertEquals(OnboardingState.DESCRIPTION_START, OnboardingState(closetCount = 0).description)
-        assertEquals(OnboardingState.DESCRIPTION_DONE, OnboardingState(closetCount = 5).description)
-        assertEquals(OnboardingState.DESCRIPTION_DONE, OnboardingState(closetCount = 8).description)
-    }
-
-    @Test
-    fun `each registration moves the progress and 5 pieces shows the completion`() = runTest(dispatcher) {
-        api.count = 3
+    fun `FR-42 each registration fills its slot and the third kind completes the onboarding`() = runTest(dispatcher) {
+        api.count = 0
         api.holdRegistrations = true
+        api.registerCategories += listOf(ClothesCategory.TOP, ClothesCategory.SHOES, ClothesCategory.BOTTOM)
         val vm = onboarding()
 
-        vm.registerAll(listOf(photo(), photo()))
+        vm.registerAll(listOf(photo(), photo(), photo()))
         advanceUntilIdle()
-        assertEquals("3/5", vm.state.value.progressText)
-        assertEquals(OnboardingUpload(1, 2), vm.state.value.upload)
-        assertEquals("1/2벌째 등록하는 중…", vm.state.value.uploadText)
+        assertEquals("0 / 3", vm.state.value.progressText)
+        assertEquals(OnboardingUpload(1, 3), vm.state.value.upload)
+        assertEquals("1/3벌째 등록하는 중…", vm.state.value.uploadText)
         assertFalse(vm.state.value.canPick)
 
         api.release.send(Unit)
         advanceUntilIdle()
-        assertEquals("4/5", vm.state.value.progressText)
-        assertEquals(OnboardingUpload(2, 2), vm.state.value.upload)
+        assertEquals("1 / 3", vm.state.value.progressText)
+        assertEquals("/api/images/new1.jpg", vm.state.value.slots.first().imageUrl)
+
+        api.release.send(Unit)
+        advanceUntilIdle()
+        assertEquals("2 / 3", vm.state.value.progressText)
+        assertEquals("지금 하의 1벌만 등록하면 코디 1개가 생겨요", vm.state.value.hint)
         assertFalse(vm.state.value.isComplete)
 
         api.release.send(Unit)
         advanceUntilIdle()
         val done = vm.state.value
-        assertEquals("5/5", done.progressText)
+        assertEquals("3 / 3", done.progressText)
+        // The screen closes the onboarding and opens the 코디 tab on this flag
         assertTrue(done.isComplete)
-        assertEquals("이제 살까 말까를 써볼 수 있어요", done.title)
+        assertNull(done.hint)
         assertNull(done.upload)
         assertNull(done.message)
         assertFalse(done.canPick)
-        assertEquals(2, api.registered)
+        assertEquals(3, api.registered)
         // The closet tab reloads with the new pieces
         assertEquals(1, closetChanges.version.value)
     }
 
     @Test
-    fun `progress never goes above the goal`() = runTest(dispatcher) {
-        api.count = 4
+    fun `FR-42 more pieces of a kind already there do not move the progress`() = runTest(dispatcher) {
+        api.count = 1
+        api.registerCategories += listOf(ClothesCategory.TOP, ClothesCategory.OUTER)
         val vm = onboarding()
 
-        vm.registerAll(listOf(photo(), photo(), photo()))
+        vm.registerAll(listOf(photo(), photo()))
         advanceUntilIdle()
 
-        assertEquals(7, vm.state.value.closetCount)
-        assertEquals("5/5", vm.state.value.progressText)
-        assertTrue(vm.state.value.isComplete)
+        assertEquals("1 / 3", vm.state.value.progressText)
+        assertEquals("/api/images/c1.jpg", vm.state.value.slots.first().imageUrl)
+        assertFalse(vm.state.value.isComplete)
+    }
+
+    @Test
+    fun `FR-42 a closet that already has all three kinds is complete as soon as it loads`() = runTest(dispatcher) {
+        api.count = 3
+        assertTrue(onboarding().state.value.isComplete)
+        assertFalse(OnboardingState(closet = null).isComplete)
     }
 
     @Test
@@ -354,7 +365,7 @@ class OnboardingViewModelTest {
         vm.registerAll(listOf(photo()))
         advanceUntilIdle()
 
-        assertEquals("1/5", vm.state.value.progressText)
+        assertEquals("1 / 3", vm.state.value.progressText)
         assertEquals(OnboardingViewModel.MSG_REGISTER_FAILED, vm.state.value.message)
         assertEquals(0, closetChanges.version.value)
         assertTrue(vm.state.value.canPick)
@@ -388,9 +399,9 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         val done = vm.state.value
         assertFalse(done.isCreatingSample)
-        assertEquals(8, done.closetCount)
+        assertEquals(8, done.closet?.size)
         assertTrue(done.isComplete)
-        assertEquals("5/5", done.progressText)
+        assertEquals("3 / 3", done.progressText)
         assertNull(done.message)
         // The closet is complete, so the button goes away (no third sample set)
         assertFalse(done.canUseSample)
@@ -399,10 +410,12 @@ class OnboardingViewModelTest {
 
     @Test
     fun `the sample button is not usable before the closet is loaded or once the closet is complete`() = runTest(dispatcher) {
-        assertFalse(OnboardingState(closetCount = null).canUseSample)
-        assertFalse(OnboardingState(closetCount = 5).canUseSample)
-        assertFalse(OnboardingState(closetCount = 2, upload = OnboardingUpload(1, 2)).canUseSample)
-        assertTrue(OnboardingState(closetCount = 2).canUseSample)
+        val full = listOf(ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.SHOES).map { piece(it) }
+        val two = full.take(2)
+        assertFalse(OnboardingState(closet = null).canUseSample)
+        assertFalse(OnboardingState(closet = full).canUseSample)
+        assertFalse(OnboardingState(closet = two, upload = OnboardingUpload(1, 2)).canUseSample)
+        assertTrue(OnboardingState(closet = two).canUseSample)
     }
 
     @Test
@@ -414,7 +427,7 @@ class OnboardingViewModelTest {
         vm.createSampleCloset()
         advanceUntilIdle()
 
-        assertEquals("1/5", vm.state.value.progressText)
+        assertEquals("1 / 3", vm.state.value.progressText)
         assertFalse(vm.state.value.isCreatingSample)
         assertEquals(OnboardingViewModel.MSG_SAMPLE_FAILED, vm.state.value.message)
         assertEquals("샘플 옷장을 만들지 못했어요. 다시 시도해주세요.", vm.state.value.message)
@@ -439,7 +452,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, api.registered)
-        assertEquals("1/5", vm.state.value.progressText)
+        assertEquals("1 / 3", vm.state.value.progressText)
         assertEquals("배경을 지우지 못해 원본 사진으로 등록했어요", vm.state.value.message)
     }
 
@@ -455,6 +468,11 @@ class OnboardingViewModelTest {
         assertEquals("2벌은 원본 사진으로 등록했어요", vm.state.value.message)
     }
 
+    private fun piece(category: ClothesCategory) = Clothes(
+        id = category.name, imageUrl = "/api/images/${category.name}.jpg", category = category, color = "블랙",
+        name = null, createdAt = null
+    )
+
     @Test
     fun `removed backgrounds add no notice`() = runTest(dispatcher) {
         api.count = 0
@@ -467,7 +485,7 @@ class OnboardingViewModelTest {
     }
 }
 
-/** A MainViewModel gate for tests that do not care about the onboarding (closet already big enough). */
+/** A MainViewModel gate for tests that do not care about the onboarding (closet already makes a combo). */
 internal fun fakeOnboardingGate(): OnboardingGate =
     OnboardingGate(
         ClothesRepository(OnboardingFakeClothesApi().apply { count = 5 }),
@@ -489,7 +507,12 @@ internal class OnboardingFakeClothesApi : ClothesApi {
         request: com.fashionapp.data.model.ClothesStatusRequest
     ): ApiResponse<com.fashionapp.data.model.ClothesStatusResult> = error("unused")
 
+    /** Closet of [count] pieces whose kinds go top, bottom, shoes, top… (so 3 or more make a first combo). */
     var count = 0
+    /** Exact kinds of the closet pieces; overrides [count] when set. */
+    var categories: List<ClothesCategory>? = null
+    /** Kinds of the next registered pieces, in order; top when empty. */
+    val registerCategories = ArrayDeque<ClothesCategory>()
     var failList = false
     var failRegister = false
     var holdRegistrations = false
@@ -500,20 +523,27 @@ internal class OnboardingFakeClothesApi : ClothesApi {
         if (holdRegistrations) release.receive()
         if (failRegister) throw RuntimeException("network")
         registered++
-        return ApiResponse(true, piece("new$registered"), null)
+        return ApiResponse(true, piece("new$registered", registerCategories.removeFirstOrNull() ?: ClothesCategory.TOP), null)
     }
 
     override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
         if (failList) throw RuntimeException("network")
-        return ApiResponse(true, (1..count).map { piece("c$it") }, null)
+        val kinds = categories ?: (0 until count).map { CYCLE[it % CYCLE.size] }
+        return ApiResponse(true, kinds.mapIndexed { index, kind -> piece("c${index + 1}", kind) }, null)
     }
 
     override suspend fun getSummary(): ApiResponse<ClosetSummary> = error("unused")
+    override suspend fun getNextBest(): ApiResponse<List<com.fashionapp.data.model.NextBest>> = error("unused")
     override suspend fun update(id: String, request: ClothesUpdateRequest): ApiResponse<Clothes> = error("unused")
     override suspend fun reclassify(id: String): ApiResponse<Clothes> = error("unused")
     override suspend fun delete(id: String): ApiResponse<Unit> = error("unused")
 
-    private fun piece(id: String) = Clothes(
-        id = id, imageUrl = "/api/images/$id.jpg", category = ClothesCategory.TOP, color = "블랙", name = id, createdAt = null
+    private fun piece(id: String, category: ClothesCategory) = Clothes(
+        id = id, imageUrl = "/api/images/$id.jpg", category = category, color = "블랙", name = id, createdAt = null,
+        classificationFailed = category == ClothesCategory.UNCLASSIFIED
     )
+
+    private companion object {
+        val CYCLE = listOf(ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.SHOES)
+    }
 }

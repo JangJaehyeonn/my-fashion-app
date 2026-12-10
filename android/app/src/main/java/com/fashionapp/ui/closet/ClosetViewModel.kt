@@ -1,7 +1,5 @@
 package com.fashionapp.ui.closet
 
-import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.api.ProgressRequestBody
@@ -9,6 +7,7 @@ import com.fashionapp.data.image.BackgroundNotice
 import com.fashionapp.data.image.UploadImageCompressor
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
+import com.fashionapp.data.model.NextBest
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.DownloadedImage
@@ -17,6 +16,7 @@ import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.data.repository.WearRepository
 import com.fashionapp.ui.common.ComboHint
+import com.fashionapp.ui.onboarding.PickedPhoto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -145,6 +145,19 @@ class ClosetViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
 
+    // FR-42: the +N sheet after a registration (null = hidden)
+    private val _reward = MutableStateFlow<RegisterReward?>(null)
+    val reward = _reward.asStateFlow()
+
+    // FR-42: GET /api/clothes/next-best as sent; a failure keeps the previous rows
+    private val _nextBest = MutableStateFlow<List<NextBest>>(emptyList())
+
+    /** FR-42 "다음에 등록하면 좋은 옷": up to 3 rows with maxPlus above 0; empty = the card is hidden. */
+    val nextBestRows: StateFlow<List<NextBestRow>> =
+        _nextBest.map { NextBestRow.rows(it) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun dismissReward() { _reward.value = null }
+
     init {
         // The first value loads the closet; later values mean clothes were added elsewhere (FR-18 "살래요")
         viewModelScope.launch { closetChanges.version.collect { loadClothes() } }
@@ -191,6 +204,9 @@ class ClosetViewModel @Inject constructor(
         }
         viewModelScope.launch {
             wearRepository.getSummary().onSuccess { _monthWearCount.value = it.monthCount }
+        }
+        viewModelScope.launch {
+            clothesRepository.getNextBest().onSuccess { _nextBest.value = it }
         }
     }
 
@@ -275,11 +291,11 @@ class ClosetViewModel @Inject constructor(
         _sort.value = ClosetSort.LEAST_WORN
     }
 
-    fun register(context: Context, uri: Uri) = registerAll(context, listOf(uri))
+    fun register(photo: PickedPhoto) = registerAll(listOf(photo))
 
     // 여러 장을 한 장씩 순서대로 등록 — 동시에 보내면 AI 서버(OpenAI) 분당 토큰 한도에 걸리기 쉬움
-    fun registerAll(context: Context, uris: List<Uri>) =
-        runRegistration(uris.map { uri -> suspend { uploadOne(context, uri) } })
+    fun registerAll(photos: List<PickedPhoto>) =
+        runRegistration(photos.map { photo -> suspend { uploadOne(photo) } })
 
     private fun runRegistration(jobs: List<suspend () -> Registered>) {
         if (jobs.isEmpty() || _registerProgress.value != null) return
@@ -299,8 +315,13 @@ class ClosetViewModel @Inject constructor(
                     .onFailure { failed++ }
             }
             _registerProgress.value = null
+            // FR-42: one +N sheet at the end with the total (first before -> last after); none for unclassified only
+            val reward = RegisterReward.of(added, _clothes.value)
+            _reward.value = reward
+            // The sheet already says what was registered; only failures and the FR-39 notice stay as a message
+            val result = if (reward != null && failed == 0) null else resultMessage(added, failed)
             // FR-39: once per registration, say how many went up with the original photo
-            _message.value = BackgroundNotice.append(resultMessage(added, failed), added.size, originals)
+            _message.value = BackgroundNotice.append(result, added.size, originals)
             // New pieces change every card's combo count; reload so the cards show server values (FR-19)
             if (added.isNotEmpty()) loadClothes()
         }
@@ -351,11 +372,11 @@ class ClosetViewModel @Inject constructor(
         runCatching { compressor.compressReporting(image.bytes).let { PreparedImage(it.bytes, "image/jpeg", it.backgroundFailed) } }
             .getOrElse { PreparedImage(image.bytes, image.mimeType, backgroundFailed = false) }
 
-    private suspend fun uploadOne(context: Context, uri: Uri): Registered {
+    private suspend fun uploadOne(photo: PickedPhoto): Registered {
         setStage(RegisterStage.COMPRESSING)
         // 카메라 원본(수 MB)을 그대로 올리면 모바일 회선에서 업로드가 가장 오래 걸리므로 긴 변 1024px JPEG로 줄여서 올림.
         // FR-21: 압축 전에 기기 안에서 배경을 지운다(설정에서 끌 수 있고, 실패하면 원본 사진 그대로)
-        val prepared = prepareImage(context, uri)
+        val prepared = prepareImage(photo)
         return Registered(uploadBytes(prepared.bytes, prepared.mimeType), prepared.backgroundFailed)
     }
 
@@ -371,16 +392,14 @@ class ClosetViewModel @Inject constructor(
     }
 
     // 압축에 실패하면(예: 구형 기기의 HEIC) 예전처럼 원본을 그대로 보냄. 실제 MIME 타입을 보내야 서버 허용 목록을 통과함 — "image/*" 금지
-    private suspend fun prepareImage(context: Context, uri: Uri): PreparedImage =
+    private suspend fun prepareImage(photo: PickedPhoto): PreparedImage =
         runCatching {
-            compressor.compressReporting { context.contentResolver.openInputStream(uri) }
+            compressor.compressReporting(photo.open)
                 .let { PreparedImage(it.bytes, "image/jpeg", it.backgroundFailed) }
         }.getOrElse {
             withContext(Dispatchers.IO) {
-                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("파일을 열 수 없습니다")
-                PreparedImage(raw, mime, backgroundFailed = false)
+                val raw = photo.open()?.use { it.readBytes() } ?: error("파일을 열 수 없습니다")
+                PreparedImage(raw, photo.mimeType ?: "image/jpeg", backgroundFailed = false)
             }
         }
 

@@ -9,6 +9,8 @@ import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.ClothesStatusRequest
 import com.fashionapp.data.model.ClothesStatusResult
 import com.fashionapp.data.model.ClothesUpdateRequest
+import com.fashionapp.data.model.NextBest
+import com.fashionapp.ui.onboarding.PickedPhoto
 import com.fashionapp.data.model.WearRecordRequest
 import com.fashionapp.data.model.WearRecordResult
 import com.fashionapp.data.model.WearSummary
@@ -697,6 +699,143 @@ class ClosetViewModelTest {
 
         assertTrue(clothesApi.statusRequests.isEmpty())
     }
+
+    // ---- FR-42 +N sheet after a registration
+
+    private fun photo() = PickedPhoto(open = { "photo".byteInputStream() }, mimeType = "image/jpeg")
+
+    private fun registered(id: String, category: ClothesCategory, before: Int, after: Int, name: String? = id) =
+        Clothes(
+            id = id, imageUrl = "/api/images/$id.jpg", category = category, color = "블랙", name = name, createdAt = null,
+            classificationFailed = category == ClothesCategory.UNCLASSIFIED, comboCountBefore = before, comboCountAfter = after
+        )
+
+    @Test
+    fun `FR-42 one registration shows the +N sheet with the counts and no extra message`() = runTest(dispatcher) {
+        val vm = loaded()
+        clothesApi.registerResponses += registered("sneakers", ClothesCategory.SHOES, before = 4, after = 7, name = "화이트 스니커즈")
+
+        vm.registerAll(listOf(photo()))
+        advanceUntilIdle()
+
+        val reward = vm.reward.value!!
+        assertTrue(reward.gained)
+        assertEquals("화이트 스니커즈를 등록했어요", reward.title)
+        assertEquals("+3", reward.plusText)
+        assertEquals("코디가 3개 늘었어요", reward.gainedText)
+        assertEquals("만들 수 있는 코디 4개 → 7개", reward.countsText)
+        assertEquals("/api/images/sneakers.jpg", reward.imageUrl)
+        assertNull(reward.missingText)
+        assertNull(vm.message.value)
+
+        vm.dismissReward()
+        assertNull(vm.reward.value)
+    }
+
+    @Test
+    fun `FR-42 a +0 registration names the missing kinds instead of the card`() = runTest(dispatcher) {
+        clothesApi.clothes = emptyList()
+        val vm = ClosetViewModel(
+            ClothesRepository(clothesApi), ProductPageRepository(), closetChanges, WearRepository(wearApi),
+            FakeCompressor(), SampleClosetRepository(sampleApi), clock
+        )
+        advanceUntilIdle()
+        clothesApi.registerResponses += registered("tee", ClothesCategory.TOP, before = 0, after = 0, name = "흰 티셔츠")
+
+        vm.register(photo())
+        advanceUntilIdle()
+
+        val reward = vm.reward.value!!
+        assertFalse(reward.gained)
+        assertEquals("흰 티셔츠를 등록했어요", reward.title)
+        assertEquals("이 옷은 아직 코디에 들어가지 않았어요", reward.noGainText)
+        assertEquals("하의·신발을 1벌씩 등록하면 코디를 만들 수 있어요", reward.missingText)
+    }
+
+    @Test
+    fun `FR-42 several photos show one sheet with the total from the first before to the last after`() = runTest(dispatcher) {
+        clothesApi.clothes = emptyList()
+        val vm = ClosetViewModel(
+            ClothesRepository(clothesApi), ProductPageRepository(), closetChanges, WearRepository(wearApi),
+            FakeCompressor(), SampleClosetRepository(sampleApi), clock
+        )
+        advanceUntilIdle()
+        clothesApi.registerResponses += registered("tee", ClothesCategory.TOP, before = 0, after = 0)
+        clothesApi.registerResponses += registered("odd", ClothesCategory.UNCLASSIFIED, before = 0, after = 0)
+        clothesApi.registerResponses += registered("pants", ClothesCategory.BOTTOM, before = 0, after = 0)
+        clothesApi.registerResponses += registered("shoes", ClothesCategory.SHOES, before = 0, after = 1)
+
+        vm.registerAll(listOf(photo(), photo(), photo(), photo()))
+        advanceUntilIdle()
+        // Shown once, at the end, with the total
+        val reward = vm.reward.value!!
+        assertEquals("옷 4벌을 등록했어요", reward.title)
+        assertEquals(0, reward.before)
+        assertEquals(1, reward.after)
+        assertEquals("+1", reward.plusText)
+        assertEquals("만들 수 있는 코디 0개 → 1개", reward.countsText)
+        assertEquals("/api/images/shoes.jpg", reward.imageUrl)
+        assertEquals(4, clothesApi.clothes.size)
+    }
+
+    @Test
+    fun `FR-42 an unclassified piece shows no sheet`() = runTest(dispatcher) {
+        val vm = loaded()
+        clothesApi.registerResponses += registered("odd", ClothesCategory.UNCLASSIFIED, before = 12, after = 12)
+
+        vm.register(photo())
+        advanceUntilIdle()
+
+        assertNull(vm.reward.value)
+        assertEquals("미분류 · 블랙(으)로 등록했어요", vm.message.value)
+    }
+
+    @Test
+    fun `FR-42 a failed registration shows no sheet`() = runTest(dispatcher) {
+        val vm = loaded()
+        clothesApi.failRegister = true
+
+        vm.register(photo())
+        advanceUntilIdle()
+
+        assertNull(vm.reward.value)
+        assertEquals("옷 등록에 실패했어요. 다시 시도해주세요.", vm.message.value)
+    }
+
+    // ---- FR-42 "다음에 등록하면 좋은 옷"
+
+    @Test
+    fun `FR-42 next-best shows up to three rows, hides maxPlus 0 and words owned kinds as 1벌 더`() = runTest(dispatcher) {
+        clothesApi.nextBest = listOf(
+            NextBest(ClothesCategory.TOP, 1, 2),
+            NextBest(ClothesCategory.SHOES, 0, 2),
+            NextBest(null, 3, 2),
+            NextBest(ClothesCategory.OUTER, 0, 2),
+            NextBest(ClothesCategory.BOTTOM, 2, 1)
+        )
+        val vm = loaded()
+        vm.nextBestRows.launchIn(backgroundScope)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                NextBestRow(ClothesCategory.TOP, "상의 1벌 더", "최대 +2"),
+                NextBestRow(ClothesCategory.SHOES, "신발 1벌", "최대 +2"),
+                NextBestRow(ClothesCategory.OUTER, "아우터 1벌", "최대 +2")
+            ),
+            vm.nextBestRows.value
+        )
+    }
+
+    @Test
+    fun `FR-42 rows with maxPlus 0 are hidden, so all zero hides the card`() {
+        val rows = NextBestRow.rows(listOf(
+            NextBest(ClothesCategory.TOP, 0, 0), NextBest(ClothesCategory.BOTTOM, 1, 0),
+            NextBest(ClothesCategory.SHOES, 0, 3), NextBest(ClothesCategory.OUTER, 0, 0)
+        ))
+        assertEquals(listOf(NextBestRow(ClothesCategory.SHOES, "신발 1벌", "최대 +3")), rows)
+        assertTrue(NextBestRow.rows(listOf(NextBest(ClothesCategory.TOP, 0, 0))).isEmpty())
+    }
 }
 
 private class ClosetFakeClothesApi : ClothesApi {
@@ -716,7 +855,19 @@ private class ClosetFakeClothesApi : ClothesApi {
         return ApiResponse(true, ClothesStatusResult(request.clothesIds, request.status, null), null)
     }
 
-    override suspend fun register(image: MultipartBody.Part): ApiResponse<Clothes> = error("unused")
+    var nextBest: List<NextBest> = emptyList()
+    // Pieces the server answers to the registrations, in order; each one joins the closet like on the server
+    val registerResponses = ArrayDeque<Clothes>()
+    var failRegister = false
+
+    override suspend fun getNextBest(): ApiResponse<List<NextBest>> = ApiResponse(true, nextBest, null)
+
+    override suspend fun register(image: MultipartBody.Part): ApiResponse<Clothes> {
+        if (failRegister) throw RuntimeException("network")
+        val piece = registerResponses.removeFirst()
+        clothes = listOf(piece) + clothes
+        return ApiResponse(true, piece, null)
+    }
 
     override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
         listCalls++

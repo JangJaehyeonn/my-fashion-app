@@ -5,15 +5,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,10 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -39,15 +40,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.fashionapp.ui.common.GradientButton
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
@@ -55,13 +63,13 @@ import com.fashionapp.ui.theme.WearonShapes
 // Same limit as the closet tab gallery picker
 private const val MAX_PICK = 10
 
-private val SubGray = WearonColors.SubText
+private val SlotShape = RoundedCornerShape(14.dp)
 
-/** FR-22: first-run onboarding shown while the closet has fewer than 5 pieces. */
+/** FR-22/FR-42: first-run onboarding shown until the closet has a top, a bottom and shoes (the first combo). */
 @Composable
 fun OnboardingScreen(
     onLater: () -> Unit,
-    onGoShopping: () -> Unit,
+    onComplete: () -> Unit,
     viewModel: OnboardingViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -76,12 +84,21 @@ fun OnboardingScreen(
         })
     }
 
+    fun pick() {
+        if (state.canPick) galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
     fun later() {
         viewModel.later()
         onLater()
     }
 
     BackHandler { later() }
+
+    // FR-42: once top, bottom and shoes are all there, close the onboarding and open the 코디 tab
+    LaunchedEffect(state.isComplete) {
+        if (state.isComplete) onComplete()
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -102,117 +119,137 @@ fun OnboardingScreen(
                 .padding(horizontal = 24.dp, vertical = 28.dp)
         ) {
             Text("WEARON", fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, color = WearonColors.Ink)
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(32.dp))
             Text(state.title, fontSize = 22.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink, lineHeight = 30.sp)
             Spacer(Modifier.height(8.dp))
-            Text(
-                state.description,
-                fontSize = 14.sp,
-                color = SubGray,
-                lineHeight = 20.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (state.isComplete) "옷장과 비교해서 +N 코디를 알려드려요" else "갤러리에서 한 번에 여러 벌을 고를 수 있어요",
-                fontSize = 14.sp,
-                color = WearonColors.SubText
-            )
-            Spacer(Modifier.height(28.dp))
-            ProgressCard(state)
-            Spacer(Modifier.weight(1f))
-            if (state.isComplete) {
-                PrimaryButton("비교 탭으로 가기", enabled = true, onClick = onGoShopping)
-            } else {
-                PrimaryButton(
-                    "갤러리에서 여러 벌 등록",
-                    enabled = state.canPick,
-                    onClick = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                )
-                Spacer(Modifier.height(8.dp))
-                // FR-32: outlined button under the gallery button
-                OutlinedButton(
-                    onClick = viewModel::createSampleCloset,
-                    enabled = state.canUseSample,
-                    shape = WearonShapes.Card,
-                    border = BorderStroke(1.dp, if (state.canUseSample) WearonColors.Ink else WearonColors.Line),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = WearonColors.Ink,
-                        disabledContentColor = WearonColors.SubText
-                    ),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                ) {
-                    if (state.isCreatingSample) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(state.sampleButtonText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(8.dp))
-                TextButton(
-                    onClick = { later() },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                ) {
-                    Text("나중에 하기", fontSize = 14.sp, color = WearonColors.SubText)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProgressCard(state: OnboardingState) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(WearonShapes.Card)
-            .background(WearonColors.Beige)
-            .padding(18.dp)
-    ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+            Text(state.description, fontSize = 14.sp, color = WearonColors.SubText, lineHeight = 20.sp)
+            Spacer(Modifier.height(24.dp))
             Text(
                 state.progressText,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Black,
-                color = WearonColors.Ink,
-                modifier = Modifier.semantics { contentDescription = "${OnboardingState.GOAL}벌 중 ${state.progress}벌 등록" }
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = WearonColors.Accent,
+                modifier = Modifier.semantics {
+                    contentDescription = "${OnboardingState.GOAL}종류 중 ${state.progress}종류 등록"
+                }
             )
-            Spacer(Modifier.width(8.dp))
-            Text("벌 등록", fontSize = 14.sp, color = WearonColors.SubText, modifier = Modifier.padding(bottom = 6.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(OnboardingState.GOAL) { index ->
-                val filled = index < state.progress
-                Box(
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.slots.forEach { slot ->
+                    SlotCard(slot, enabled = state.canPick, onClick = ::pick, modifier = Modifier.weight(1f))
+                }
+            }
+            state.uploadText?.let { text ->
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = WearonColors.Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Text(text, fontSize = 13.sp, color = WearonColors.Ink)
+                }
+            }
+            state.hint?.let { hint ->
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    hint,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = WearonColors.Ink,
                     modifier = Modifier
-                        .weight(1f)
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(if (filled) WearonColors.Ink else WearonColors.White)
-                        .border(1.dp, if (filled) WearonColors.Ink else WearonColors.Line, CircleShape)
+                        .fillMaxWidth()
+                        .clip(WearonShapes.Card)
+                        .background(WearonColors.TintLavender)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 )
             }
-        }
-        state.uploadText?.let { text ->
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
-                Spacer(Modifier.width(10.dp))
-                Text(text, fontSize = 13.sp, color = WearonColors.Ink)
+            Spacer(Modifier.weight(1f))
+            GradientButton(
+                onClick = ::pick,
+                enabled = state.canPick,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            ) {
+                Text(state.primaryButtonText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            // FR-32: the sample closet, now a text button under the main button (FR-42)
+            TextButton(
+                onClick = viewModel::createSampleCloset,
+                enabled = state.canUseSample,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                if (state.isCreatingSample) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = WearonColors.Accent)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    state.sampleButtonText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (state.canUseSample || state.isCreatingSample) WearonColors.Accent else WearonColors.SubText
+                )
+            }
+            TextButton(
+                onClick = { later() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Text("나중에 하기", fontSize = 14.sp, color = WearonColors.SubText)
             }
         }
     }
 }
 
+/** One 3:4 slot: the registered photo with a purple check, or a dashed empty slot with "+" and the kind. */
 @Composable
-private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    GradientButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+private fun SlotCard(slot: OnboardingSlot, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = slot.category.label
+    Box(
+        modifier = modifier
+            .aspectRatio(3f / 4f)
+            .clip(SlotShape)
+            .background(if (slot.isFilled) WearonColors.Beige else WearonColors.White)
+            .then(
+                if (slot.isFilled) Modifier.semantics { contentDescription = "$label 등록됨" }
+                else Modifier
+                    .dashedSlotBorder()
+                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "$label 등록하기", onClick = onClick)
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        if (slot.isFilled) {
+            AsyncImage(
+                model = slot.imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(WearonColors.Primary),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = WearonColors.White, modifier = Modifier.size(14.dp))
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("+", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = WearonColors.Accent)
+                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Accent)
+            }
+        }
     }
+}
+
+private fun Modifier.dashedSlotBorder(): Modifier = drawWithContent {
+    drawContent()
+    val stroke = 1.5.dp.toPx()
+    val inset = stroke / 2
+    drawRoundRect(
+        color = WearonColors.Accent,
+        topLeft = Offset(inset, inset),
+        size = Size(size.width - stroke, size.height - stroke),
+        cornerRadius = CornerRadius(14.dp.toPx()),
+        style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+    )
 }
