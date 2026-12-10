@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
-val ErrorRed = Color(0xFFD64545)
+val ErrorRed = WearonColors.Error
 
 /**
  * 아이디·비밀번호·닉네임 입력 칸. [error]가 있으면 칸 아래에 빨간 안내, 없고 [helper]가 있으면 회색 안내.

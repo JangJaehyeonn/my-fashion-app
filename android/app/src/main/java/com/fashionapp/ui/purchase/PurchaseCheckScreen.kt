@@ -72,11 +72,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.fashionapp.data.repository.CompressedPhoto
 import com.fashionapp.ui.common.createCameraImageUri
+import com.fashionapp.ui.common.GradientButton
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
-private val SubGray = Color(0xFF6B6458)
-private val FaintGray = Color(0xFF8A8378)
+private val SubGray = WearonColors.SubText
+private val FaintGray = WearonColors.SubText
 
 /**
  * FR-17 purchase check flow: pick (camera / gallery / product URL) → confirm (optional price) → analyzing.
@@ -270,7 +271,7 @@ private fun ProductUrlStep(state: PurchaseCheckState, viewModel: PurchaseCheckVi
             enabled = !url.isFetching && url.url.isNotBlank(),
             onClick = { focusManager.clearFocus(); viewModel.fetchProduct() }
         )
-        url.error?.let { Text(it, fontSize = 12.sp, color = Color(0xFFD64545)) }
+        url.error?.let { Text(it, fontSize = 12.sp, color = WearonColors.Error) }
         url.product?.let { page ->
             page.title?.let {
                 Text(it, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink,
@@ -391,11 +392,9 @@ private fun PhotoCard(photo: CompressedPhoto?, modifier: Modifier) {
 
 @Composable
 private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(
+    GradientButton(
         onClick = onClick,
         enabled = enabled,
-        shape = WearonShapes.Card,
-        colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink, contentColor = WearonColors.White),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
     ) { Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
 }

@@ -111,7 +111,7 @@ fun MyPageScreen(
                 TextButton(onClick = {
                     viewModel.revokeVtonConsent()
                     showRevokeDialog = false
-                }) { Text("철회", color = Color(0xFFD64545)) }
+                }) { Text("철회", color = WearonColors.Error) }
             },
             dismissButton = {
                 TextButton(onClick = { showRevokeDialog = false }) { Text("취소", color = WearonColors.Ink) }
@@ -138,7 +138,7 @@ fun MyPageScreen(
                     )
                     deleteError?.let {
                         Spacer(Modifier.height(10.dp))
-                        Text(it, fontSize = 13.sp, color = Color(0xFFD64545))
+                        Text(it, fontSize = 13.sp, color = WearonColors.Error)
                     }
                 }
             },
@@ -148,9 +148,9 @@ fun MyPageScreen(
                     onClick = { viewModel.deleteAccount(onLogout) }
                 ) {
                     if (isDeleting) {
-                        CircularProgressIndicator(color = Color(0xFFD64545), strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        CircularProgressIndicator(color = WearonColors.Error, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     } else {
-                        Text("탈퇴하기", color = Color(0xFFD64545))
+                        Text("탈퇴하기", color = WearonColors.Error)
                     }
                 }
             },
@@ -176,7 +176,7 @@ fun MyPageScreen(
                 TextButton(onClick = {
                     showLogoutDialog = false
                     viewModel.logout(onLogout)
-                }) { Text("로그아웃", color = Color(0xFFD64545)) }
+                }) { Text("로그아웃", color = WearonColors.Error) }
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutDialog = false }) { Text("취소", color = WearonColors.Ink) }

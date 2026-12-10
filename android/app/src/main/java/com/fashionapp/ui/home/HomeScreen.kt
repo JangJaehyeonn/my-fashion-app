@@ -72,6 +72,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.fashionapp.data.model.Situation
 import com.fashionapp.data.model.Weather
 import com.fashionapp.ui.common.ComboHint
+import com.fashionapp.ui.common.GradientButton
 import com.fashionapp.ui.common.LoadFailedNotice
 import com.fashionapp.ui.common.OutfitCollage
 import com.fashionapp.ui.common.OutfitNameChips
@@ -292,21 +293,16 @@ private fun RecommendSection(
             }
 
             Spacer(Modifier.height(24.dp))
-            Button(
+            GradientButton(
                 onClick = viewModel::recommend,
                 enabled = weather != null && !isRecommending,
                 modifier = Modifier
                     .padding(horizontal = 20.dp)
                     .fillMaxWidth()
-                    .height(52.dp),
-                shape = WearonShapes.Card,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = WearonColors.Ink,
-                    disabledContainerColor = WearonColors.Line
-                )
+                    .height(52.dp)
             ) {
                 if (isRecommending) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = WearonColors.Primary)
                 } else {
                     Text("오늘의 코디 추천", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -698,11 +694,9 @@ private fun ClosetGuideCard(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(16.dp))
-        Button(
+        GradientButton(
             onClick = onRegister,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = WearonShapes.Card,
-            colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink)
+            modifier = Modifier.fillMaxWidth().height(48.dp)
         ) {
             Text(ComboHint.REGISTER_BUTTON, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }

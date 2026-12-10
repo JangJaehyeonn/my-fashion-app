@@ -57,15 +57,16 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.fashionapp.data.model.ClothesCategory
+import com.fashionapp.ui.common.GradientButton
 import com.fashionapp.ui.common.LoadFailedNotice
 import com.fashionapp.ui.theme.WearonColors
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fashionapp.ui.theme.WearonShapes
 
-private val SubGray = Color(0xFF6B6458)
-private val FaintGray = Color(0xFF8A8378)
-private val Divider = Color(0xFFECE7DE)
+private val SubGray = WearonColors.SubText
+private val FaintGray = WearonColors.SubText
+private val Divider = WearonColors.Line
 private val SmallShape = RoundedCornerShape(4.dp)
 
 /**
@@ -214,10 +215,8 @@ private fun ClosetGuide(onGoToCloset: () -> Unit) {
             color = SubGray,
             modifier = Modifier.weight(1f)
         )
-        Button(
+        GradientButton(
             onClick = onGoToCloset,
-            shape = SmallShape,
-            colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink, contentColor = WearonColors.White),
             modifier = Modifier.heightIn(min = 44.dp)
         ) { Text("옷장으로 가기", fontSize = 13.sp) }
     }

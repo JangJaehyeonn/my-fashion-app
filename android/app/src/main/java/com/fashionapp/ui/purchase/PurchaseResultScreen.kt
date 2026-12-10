@@ -53,13 +53,15 @@ import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.ClothesSeason
 import com.fashionapp.data.repository.CompressedPhoto
+import com.fashionapp.ui.common.GradientButton
 import com.fashionapp.ui.common.OutfitCollage
+import com.fashionapp.ui.theme.WearonBrushes
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
-private val SubGray = Color(0xFF6B6458)
-private val FaintGray = Color(0xFF8A8378)
-private val Divider = Color(0xFFECE7DE)
+private val SubGray = WearonColors.SubText
+private val FaintGray = WearonColors.SubText
+private val Divider = WearonColors.Line
 private val BottomBarHeight = 76.dp
 
 /** FR-18 result: summary, +N combos, verdict, similar clothes, combos, gap and the fixed decision buttons. */
@@ -150,26 +152,28 @@ private fun ExpiredNotice() {
     )
 }
 
+/** FR-41: HeroGradient background; every text on it is Ink (SubText lacks contrast on the gradient). */
 @Composable
 private fun PlusComboBlock(ui: PurchaseResultUi) {
-    Column(Modifier.fillMaxWidth().border(1.dp, WearonColors.Ink, WearonShapes.Card).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(WearonShapes.Card).background(WearonBrushes.Hero).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(ui.plusText, fontSize = 48.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
-                Text("코디", fontSize = 13.sp, color = SubGray)
+                Text("코디", fontSize = 13.sp, color = WearonColors.Ink)
             }
             Spacer(Modifier.width(16.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(ui.comboTitle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
                 Text(ui.comboChangeText, fontSize = 14.sp, color = WearonColors.Ink)
-                Text(ui.comboLine, fontSize = 12.sp, color = SubGray)
+                Text(ui.comboLine, fontSize = 12.sp, color = WearonColors.Ink)
             }
         }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Divider)
+        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = WearonColors.Ink.copy(alpha = 0.15f))
         Text(
             ui.costPerWearText,
             fontSize = 13.sp,
-            color = if (ui.hasCostPerWear) WearonColors.Ink else FaintGray
+            fontWeight = if (ui.hasCostPerWear) FontWeight.SemiBold else FontWeight.Normal,
+            color = WearonColors.Ink
         )
     }
 }
@@ -294,11 +298,9 @@ private fun DecisionBar(
             colors = outlined,
             modifier = Modifier.weight(1f).heightIn(min = 52.dp)
         ) { Text("입어보기", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
-        Button(
+        GradientButton(
             onClick = onBuy,
             enabled = state.canDecide,
-            shape = WearonShapes.Card,
-            colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink, contentColor = WearonColors.White),
             modifier = Modifier.weight(1.3f).heightIn(min = 52.dp)
         ) {
             if (state.isDeciding) {
@@ -345,11 +347,9 @@ private fun AttributeSheet(
             SheetField("핏", edit.fit) { edit = edit.copy(fit = it) }
             SheetField("소재", edit.material) { edit = edit.copy(material = it) }
             SheetField("패턴", edit.pattern) { edit = edit.copy(pattern = it) }
-            Button(
+            GradientButton(
                 onClick = { onSave(edit) },
                 enabled = !isSaving,
-                shape = WearonShapes.Card,
-                colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink, contentColor = WearonColors.White),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
             ) { Text(if (isSaving) "다시 비교하는 중" else "다시 비교하기", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
         }
@@ -399,10 +399,8 @@ fun DoneStep(state: PurchaseCheckState, onClose: () -> Unit) {
         state.doneMessage?.let { Text(it, fontSize = 14.sp, color = SubGray) }
         RegisteredCard(state.registered, state.photo, state.resultUi?.title)
         Spacer(Modifier.height(8.dp))
-        Button(
+        GradientButton(
             onClick = onClose,
-            shape = WearonShapes.Card,
-            colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink, contentColor = WearonColors.White),
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) { Text("비교로 돌아가기", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
     }

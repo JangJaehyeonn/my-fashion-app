@@ -72,6 +72,9 @@ import com.fashionapp.data.model.Clothes
 import com.fashionapp.ui.common.ComboHintRow
 import com.fashionapp.ui.common.SampleClosetButton
 import com.fashionapp.ui.common.createCameraImageUri
+import androidx.compose.ui.graphics.SolidColor
+import com.fashionapp.ui.theme.ClothesSwatches
+import com.fashionapp.ui.theme.WearonBrushes
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
@@ -192,14 +195,14 @@ fun ClosetScreen(
                 Box {
                     Row(
                         modifier = Modifier
-                            .clip(WearonShapes.Image)
-                            .background(if (isRegistering) WearonColors.Line else WearonColors.Ink)
+                            .clip(WearonShapes.Pill)
+                            .background(if (isRegistering) SolidColor(WearonColors.Line) else WearonBrushes.Button)
                             .clickable(enabled = !isRegistering) { showAddMenu = true }
                             .heightIn(min = 44.dp)
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("＋ 옷 등록", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text("＋ 옷 등록", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.White)
                     }
                     DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
                         DropdownMenuItem(
@@ -335,7 +338,7 @@ fun ClosetScreen(
             text = { Text(target.name ?: target.category.label) },
             confirmButton = {
                 TextButton(onClick = { viewModel.delete(target); deleteTarget = null }) {
-                    Text("삭제", color = Color(0xFFD64545))
+                    Text("삭제", color = WearonColors.Error)
                 }
             },
             dismissButton = {
@@ -406,23 +409,4 @@ private fun EmptyCloset(isFiltered: Boolean, extra: @Composable () -> Unit = {})
 }
 
 // AI가 주는 한국어 대표 색상명 → 스와치 색 (목록에 없으면 스와치 없이 텍스트만 표시)
-internal fun colorSwatch(name: String): Color? = when (name) {
-    "블랙" -> Color(0xFF1A1A1A)
-    "화이트" -> Color(0xFFFFFFFF)
-    "아이보리", "크림" -> Color(0xFFF6F0E3)
-    "그레이" -> Color(0xFF9E9E9E)
-    "차콜" -> Color(0xFF4A4A4A)
-    "네이비" -> Color(0xFF1F2A44)
-    "블루" -> Color(0xFF3B6FD8)
-    "스카이블루", "하늘색" -> Color(0xFF8EC5EC)
-    "베이지" -> Color(0xFFD9C7A7)
-    "브라운" -> Color(0xFF7A5230)
-    "카키" -> Color(0xFF7A7A4A)
-    "그린" -> Color(0xFF3F8F5A)
-    "레드" -> Color(0xFFD64545)
-    "핑크" -> Color(0xFFF2A7B8)
-    "옐로우" -> Color(0xFFF2D14B)
-    "오렌지" -> Color(0xFFF08A3C)
-    "퍼플" -> Color(0xFF8A5CC2)
-    else -> null
-}
+internal fun colorSwatch(name: String): Color? = ClothesSwatches.of(name)

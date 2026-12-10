@@ -50,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.fashionapp.data.model.SimilarStyleSuggestion
 import com.fashionapp.data.model.StyleDiagnosis
+import com.fashionapp.ui.theme.WearonColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,7 +107,7 @@ fun DiagnosisScreen(viewModel: DiagnosisViewModel = hiltViewModel()) {
 
             if (history.isEmpty()) {
                 item {
-                    Text("아직 진단 기록이 없습니다.", color = Color.Gray, fontSize = 14.sp)
+                    Text("아직 진단 기록이 없습니다.", color = WearonColors.SubText, fontSize = 14.sp)
                 }
             } else {
                 items(history) { diagnosis ->
@@ -135,11 +136,11 @@ private fun DiagnosisResultCard(diagnosis: StyleDiagnosis) {
                 ScoreBadge(diagnosis.score)
             }
             Spacer(Modifier.height(12.dp))
-            Text(diagnosis.feedback, fontSize = 14.sp, color = Color(0xFF444444), lineHeight = 22.sp)
+            Text(diagnosis.feedback, fontSize = 14.sp, color = WearonColors.Ink, lineHeight = 22.sp)
 
             if (diagnosis.similarStyles.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("비슷한 스타일 추천", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+                Text("비슷한 스타일 추천", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WearonColors.SubText)
                 Spacer(Modifier.height(6.dp))
                 diagnosis.similarStyles.forEach { style ->
                     SimilarStyleRow(style)
@@ -154,7 +155,7 @@ private fun SimilarStyleRow(style: SimilarStyleSuggestion) {
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
         SuggestionChip(onClick = {}, label = { Text(style.styleTag) })
         Spacer(Modifier.height(4.dp))
-        Text(style.description, fontSize = 13.sp, color = Color(0xFF666666))
+        Text(style.description, fontSize = 13.sp, color = WearonColors.SubText)
     }
 }
 
@@ -164,12 +165,12 @@ private fun ScoreBadge(score: Int) {
         modifier = Modifier
             .size(64.dp)
             .clip(CircleShape)
-            .background(Color(0x221A73E8), CircleShape),
+            .background(WearonColors.TintLavender, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$score", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1A73E8))
-            Text("점", fontSize = 11.sp, color = Color(0xFF1A73E8))
+            Text("$score", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = WearonColors.Primary)
+            Text("점", fontSize = 11.sp, color = WearonColors.Primary)
         }
     }
 }
@@ -197,7 +198,7 @@ private fun DiagnosisHistoryRow(diagnosis: StyleDiagnosis) {
                 Text(
                     diagnosis.feedback,
                     fontSize = 12.sp,
-                    color = Color.Gray,
+                    color = WearonColors.SubText,
                     maxLines = 1
                 )
             }
