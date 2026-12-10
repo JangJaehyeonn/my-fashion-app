@@ -288,7 +288,7 @@ class OnboardingViewModelTest {
         assertTrue(done.isComplete)
         assertEquals("이제 살까 말까를 써볼 수 있어요", done.title)
         assertEquals(OnboardingState.DESCRIPTION_DONE, done.description)
-        assertEquals("쇼핑 탭에서 고민되는 옷을 찍어 보세요.", done.description)
+        assertEquals("비교 탭에서 고민되는 옷을 찍어 보세요.", done.description)
     }
 
     @Test

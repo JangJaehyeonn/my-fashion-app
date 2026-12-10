@@ -72,7 +72,7 @@ data class OnboardingState(
         const val TITLE_DONE = "이제 살까 말까를 써볼 수 있어요"
         const val DESCRIPTION_START =
             "매장에서 살까 고민되는 옷을 찍으면, 내 옷장에 비슷한 옷이 있는지와 사면 코디가 몇 개 늘어나는지 알려드려요."
-        const val DESCRIPTION_DONE = "쇼핑 탭에서 고민되는 옷을 찍어 보세요."
+        const val DESCRIPTION_DONE = "비교 탭에서 고민되는 옷을 찍어 보세요."
         const val SAMPLE_BUTTON = "샘플 옷장으로 먼저 써보기"
         const val SAMPLE_CREATING = "샘플 옷장을 만드는 중…"
     }

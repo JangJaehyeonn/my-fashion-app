@@ -11,9 +11,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,9 +40,9 @@ data class BottomNavItem(
 @Composable
 fun BottomNavBar(navController: NavController) {
     val items = listOf(
-        BottomNavItem(Route.HOME, "홈", Icons.Default.Home),
+        BottomNavItem(Route.HOME, "코디", Icons.Default.AutoAwesome),
         BottomNavItem(Route.CLOSET, "옷장", Icons.Default.Checkroom),
-        BottomNavItem(Route.SHOPPING, "쇼핑", Icons.Default.ShoppingBag, subRoutes = listOf(Route.FITTING)),
+        BottomNavItem(Route.SHOPPING, "비교", Icons.Default.CameraAlt, subRoutes = listOf(Route.FITTING)),
         BottomNavItem(Route.MYPAGE, "마이", Icons.Default.Person),
     )
 

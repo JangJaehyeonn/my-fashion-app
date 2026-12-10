@@ -109,7 +109,7 @@ fun ShoppingScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("쇼핑", fontSize = 24.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
+            Text("비교", fontSize = 24.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
             CompareCard(
                 enabled = state.canCompare,
                 onCapture = onCapture,
