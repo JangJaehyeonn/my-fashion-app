@@ -43,6 +43,10 @@ class MySummaryViewModel @Inject constructor(
     private val _bought = MutableStateFlow<List<BoughtRow>>(emptyList())
     val bought = _bought.asStateFlow()
 
+    // FR-39: a month cell has never loaded because its request failed; the row becomes a notice with "다시 시도"
+    private val _failed = MutableStateFlow(false)
+    val failed = _failed.asStateFlow()
+
     /** Called whenever the my tab shows. A failed part keeps its previous value. */
     fun load() {
         viewModelScope.launch {
@@ -50,17 +54,25 @@ class MySummaryViewModel @Inject constructor(
             val purchase = async { purchaseCheckRepository.summary() }
             val history = async { purchaseCheckRepository.history() }
             val current = _summary.value
-            _summary.value = MonthSummaryUi(
+            val next = MonthSummaryUi(
                 wearText = wear.await().getOrNull()?.let { "${it.monthCount}회" } ?: current.wearText,
                 checkText = purchase.await().getOrNull()?.let { "${it.monthCount}회" } ?: current.checkText,
                 plusText = purchase.await().getOrNull()?.let { "+${it.monthPlus}개" } ?: current.plusText
             )
+            _summary.value = next
+            _failed.value = next.wearText == null || next.checkText == null || next.plusText == null
             history.await().onSuccess { records -> _bought.value = records.mapNotNull(::toBoughtRow) }
         }
     }
 
+    /** FR-39: back to the app on the my tab; reload only after a failure. */
+    fun onResume() {
+        if (_failed.value) load()
+    }
+
     companion object {
         const val MSG_UNWORN = "아직 안 입었어요"
+        const val MSG_LOAD_FAILED = "이번 달 요약을 불러오지 못했어요"
 
         /** Bought pieces that still exist (the server sends wearCount only for those). */
         fun toBoughtRow(record: PurchaseRecord): BoughtRow? {

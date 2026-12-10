@@ -17,6 +17,7 @@ import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.data.repository.WearRepository
+import com.fashionapp.ui.common.ComboHint
 import com.fashionapp.ui.navigation.MutableClock
 import com.fashionapp.ui.purchase.FakeCompressor
 import kotlinx.coroutines.Dispatchers
@@ -614,6 +615,78 @@ class ClosetViewModelTest {
         assertEquals("옷장을 불러오지 못했어요.", vm.message.value)
     }
 
+    // ---- FR-39: sample button in the empty notice and the missing-kind hint
+
+    private fun TestScope.emptyCloset(): ClosetViewModel {
+        clothesApi.clothes = emptyList()
+        sampleApi.onCreated = { clothesApi.clothes = listOf(knit, jeans, boots) }
+        val vm = ClosetViewModel(
+            ClothesRepository(clothesApi), ProductPageRepository(), closetChanges, WearRepository(wearApi),
+            FakeCompressor(), SampleClosetRepository(sampleApi), clock
+        )
+        vm.body.launchIn(backgroundScope)
+        vm.comboHint.launchIn(backgroundScope)
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun `the sample button in the empty closet creates the sample closet and reloads`() = runTest(dispatcher) {
+        val vm = emptyCloset()
+        assertEquals(ClosetBody.EMPTY, vm.body.value)
+        assertEquals("샘플 옷장으로 먼저 써보기", ComboHint.SAMPLE_BUTTON)
+
+        vm.createSampleCloset()
+        advanceUntilIdle()
+
+        assertEquals(1, sampleApi.createCalls)
+        assertEquals(ClosetBody.GRID, vm.body.value)
+        assertFalse(vm.isCreatingSample.value)
+    }
+
+    @Test
+    fun `a failed sample closet keeps the empty notice and shows a message`() = runTest(dispatcher) {
+        val vm = emptyCloset()
+        sampleApi.fail = true
+
+        vm.createSampleCloset()
+        advanceUntilIdle()
+
+        assertEquals(ClosetBody.EMPTY, vm.body.value)
+        assertEquals(ComboHint.MSG_SAMPLE_FAILED, vm.message.value)
+    }
+
+    @Test
+    fun `no shoes and zero combos shows the shoes hint from the server's missing kinds`() = runTest(dispatcher) {
+        clothesApi.summary = ClosetSummary(comboCount = 0, missingForCombo = listOf(ClothesCategory.SHOES))
+        val vm = loaded()
+        vm.comboHint.launchIn(backgroundScope)
+        advanceUntilIdle()
+
+        assertEquals("신발을 1벌 등록하면 코디를 만들 수 있어요", vm.comboHint.value)
+    }
+
+    @Test
+    fun `no hint with combos, with an empty closet or before the server answers`() = runTest(dispatcher) {
+        val vm = loaded()
+        vm.comboHint.launchIn(backgroundScope)
+        advanceUntilIdle()
+        assertNull(vm.comboHint.value)
+
+        val empty = emptyCloset()
+        assertNull(empty.comboHint.value)
+    }
+
+    @Test
+    fun `the home tab's register request is exposed once and consumed`() = runTest(dispatcher) {
+        val vm = loaded()
+        closetChanges.requestRegisterMenu()
+        assertTrue(vm.registerMenuRequested.value)
+
+        vm.onRegisterMenuShown()
+        assertFalse(vm.registerMenuRequested.value)
+    }
+
     @Test
     fun `finishing with nothing in the laundry sends nothing`() = runTest(dispatcher) {
         val vm = loaded()
@@ -630,6 +703,7 @@ private class ClosetFakeClothesApi : ClothesApi {
     var failStatus = false
     var failList = false
     var listCalls = 0
+    var summary = ClosetSummary(comboCount = 12)
     val statusRequests = mutableListOf<ClothesStatusRequest>()
 
     // Like the server: the listed pieces get the new status
@@ -650,7 +724,7 @@ private class ClosetFakeClothesApi : ClothesApi {
 
     override suspend fun getSummary(): ApiResponse<ClosetSummary> {
         if (failSummary) throw RuntimeException("network")
-        return ApiResponse(true, ClosetSummary(comboCount = 12), null)
+        return ApiResponse(true, summary, null)
     }
 
     override suspend fun update(id: String, request: ClothesUpdateRequest): ApiResponse<Clothes> = error("unused")

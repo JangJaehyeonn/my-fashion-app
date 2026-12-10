@@ -71,6 +71,11 @@ import coil.compose.AsyncImage
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fashionapp.data.model.Situation
 import com.fashionapp.data.model.Weather
+import com.fashionapp.ui.common.ComboHint
+import com.fashionapp.ui.common.LoadFailedNotice
+import com.fashionapp.ui.common.SampleClosetButton
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
@@ -87,25 +92,29 @@ fun HomeScreen(
     onGoToCloset: () -> Unit = {}
 ) {
     val weekCard by wearViewModel.weekCard.collectAsState()
+    val weekFailed by wearViewModel.weekFailed.collectAsState()
     val wearMessage by wearViewModel.message.collectAsState()
-    // Read so the buttons recompose when a record starts or finishes
-    val recordedLooks by wearViewModel.recorded.collectAsState()
-    val savingLooks by wearViewModel.saving.collectAsState()
-    val launderedLooks by wearViewModel.laundered.collectAsState()
-    val launderSavingLooks by wearViewModel.launderSaving.collectAsState()
     val timeline by viewModel.timeline.collectAsState()
     val ruleNotes by viewModel.ruleNotes.collectAsState()
-    val availabilityText by viewModel.availabilityText.collectAsState()
     val weather by viewModel.weather.collectAsState()
     val isWeatherLoading by viewModel.isWeatherLoading.collectAsState()
-    val selectedSituation by viewModel.selectedSituation.collectAsState()
-    val looks by viewModel.looks.collectAsState()
-    val isRecommending by viewModel.isRecommending.collectAsState()
-    val isClosetEmpty by viewModel.isClosetEmpty.collectAsState()
+    val closet by viewModel.closet.collectAsState()
+    val isCreatingSample by viewModel.isCreatingSample.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val locationLabel by viewModel.locationLabel.collectAsState()
     val needsLocationPrompt by viewModel.needsLocationPrompt.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    // FR-39 "옷 등록하기": the closet tab opens its register menu
+    val onRegister = {
+        viewModel.requestRegister()
+        onGoToCloset()
+    }
+
+    // FR-39: back to the app on the home tab -> reload what failed
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onResume()
+        wearViewModel.onResume()
+    }
 
     // 허용·거부 어느 쪽이든 결과를 받으면 날씨를 불러옴 (거부 시 서울로 대체)
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -195,6 +204,70 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
 
+            when (closet.status) {
+                // FR-39: an empty closet gets the guide card from the start instead of the chips and the button
+                HomeClosetStatus.EMPTY -> {
+                    Spacer(Modifier.height(24.dp))
+                    ClosetGuideCard(
+                        isCreatingSample = isCreatingSample,
+                        onRegister = onRegister,
+                        onSample = viewModel::createSampleCloset,
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+                }
+                HomeClosetStatus.FAILED -> {
+                    Spacer(Modifier.height(24.dp))
+                    LoadFailedNotice(
+                        HomeViewModel.MSG_CLOSET_FAILED,
+                        onRetry = viewModel::loadCloset,
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+                }
+                HomeClosetStatus.LOADING -> Unit
+                HomeClosetStatus.NO_COMBO, HomeClosetStatus.READY -> RecommendSection(
+                    closet = closet,
+                    viewModel = viewModel,
+                    wearViewModel = wearViewModel,
+                    onRegister = onRegister
+                )
+            }
+
+            val card = weekCard
+            if (card != null) {
+                Spacer(Modifier.height(28.dp))
+                WeekWearCardView(card = card, modifier = Modifier.padding(horizontal = 20.dp))
+            } else if (weekFailed) {
+                // FR-39: a failed load is not "no wears"
+                Spacer(Modifier.height(28.dp))
+                LoadFailedNotice(
+                    HomeWearViewModel.MSG_WEEK_FAILED,
+                    onRetry = wearViewModel::loadSummary,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Situation chips, then (FR-39) the missing-kind hint card or the recommend button and the looks. */
+@Composable
+private fun RecommendSection(
+    closet: HomeCloset,
+    viewModel: HomeViewModel,
+    wearViewModel: HomeWearViewModel,
+    onRegister: () -> Unit
+) {
+    val recordedLooks by wearViewModel.recorded.collectAsState()
+    val savingLooks by wearViewModel.saving.collectAsState()
+    val launderedLooks by wearViewModel.laundered.collectAsState()
+    val launderSavingLooks by wearViewModel.launderSaving.collectAsState()
+    val availabilityText by viewModel.availabilityText.collectAsState()
+    val weather by viewModel.weather.collectAsState()
+    val selectedSituation by viewModel.selectedSituation.collectAsState()
+    val looks by viewModel.looks.collectAsState()
+    val isRecommending by viewModel.isRecommending.collectAsState()
+    val recommendFailed by viewModel.recommendFailed.collectAsState()
+    Column {
             Spacer(Modifier.height(28.dp))
             Text(
                 "오늘은 어떤 날인가요?",
@@ -208,6 +281,13 @@ fun HomeScreen(
                 selected = selectedSituation,
                 onSelect = viewModel::selectSituation
             )
+
+            if (closet.status == HomeClosetStatus.NO_COMBO && closet.hint != null) {
+                // FR-39: the looks would be empty anyway; say which kind is missing
+                Spacer(Modifier.height(24.dp))
+                ComboHintCard(hint = closet.hint, onRegister = onRegister, modifier = Modifier.padding(horizontal = 20.dp))
+                return@Column
+            }
 
             Spacer(Modifier.height(24.dp))
             Button(
@@ -230,9 +310,14 @@ fun HomeScreen(
                 }
             }
 
-            if (isClosetEmpty) {
+            if (recommendFailed && looks.isEmpty()) {
+                // FR-39: a failed recommendation is not "no looks"
                 Spacer(Modifier.height(24.dp))
-                ClosetEmptyCard(onGoToCloset = onGoToCloset, modifier = Modifier.padding(horizontal = 20.dp))
+                LoadFailedNotice(
+                    HomeViewModel.MSG_RECOMMEND_FAILED_NOTICE,
+                    onRetry = viewModel::recommend,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
             } else if (looks.isNotEmpty()) {
                 Spacer(Modifier.height(32.dp))
                 // recordedLooks/savingLooks are read here so a change recomposes the buttons
@@ -253,12 +338,6 @@ fun HomeScreen(
                     onLaundry = wearViewModel::putInLaundry
                 )
             }
-
-            weekCard?.let {
-                Spacer(Modifier.height(28.dp))
-                WeekWearCardView(card = it, modifier = Modifier.padding(horizontal = 20.dp))
-            }
-        }
     }
 }
 
@@ -634,8 +713,14 @@ private fun WeekWearCardView(card: WeekWearCard, modifier: Modifier = Modifier) 
     }
 }
 
+// FR-39: empty closet guide shown from the start: 옷걸이 아이콘 · 안내 · 검정 "옷 등록하기" · 테두리 샘플 버튼
 @Composable
-private fun ClosetEmptyCard(onGoToCloset: () -> Unit, modifier: Modifier = Modifier) {
+private fun ClosetGuideCard(
+    isCreatingSample: Boolean,
+    onRegister: () -> Unit,
+    onSample: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -647,7 +732,7 @@ private fun ClosetEmptyCard(onGoToCloset: () -> Unit, modifier: Modifier = Modif
         Icon(Icons.Default.Checkroom, contentDescription = null, tint = WearonColors.Ink, modifier = Modifier.size(36.dp))
         Spacer(Modifier.height(12.dp))
         Text(
-            "옷장에 옷을 등록하면\n내 옷으로 코디를 추천해드려요",
+            HomeViewModel.GUIDE_TITLE,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             lineHeight = 22.sp,
@@ -655,13 +740,47 @@ private fun ClosetEmptyCard(onGoToCloset: () -> Unit, modifier: Modifier = Modif
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = onRegister,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = WearonShapes.Card,
+            colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink)
+        ) {
+            Text(ComboHint.REGISTER_BUTTON, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(8.dp))
+        SampleClosetButton(isCreating = isCreatingSample, onClick = onSample, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+// FR-39: the closet has pieces but a required kind is missing, so there is no look to recommend
+@Composable
+private fun ComboHintCard(hint: String, onRegister: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(WearonShapes.Card)
+            .background(WearonColors.Beige)
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            hint,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 22.sp,
+            color = WearonColors.Ink,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(14.dp))
         OutlinedButton(
-            onClick = onGoToCloset,
+            onClick = onRegister,
+            modifier = Modifier.heightIn(min = 44.dp),
             shape = WearonShapes.Card,
             border = BorderStroke(1.dp, WearonColors.Ink),
             colors = ButtonDefaults.outlinedButtonColors(containerColor = WearonColors.White, contentColor = WearonColors.Ink)
         ) {
-            Text("옷장으로 가기", fontWeight = FontWeight.Bold)
+            Text(ComboHint.REGISTER_BUTTON, fontWeight = FontWeight.Bold)
         }
     }
 }

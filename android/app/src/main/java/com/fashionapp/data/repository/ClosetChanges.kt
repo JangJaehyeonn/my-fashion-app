@@ -20,7 +20,15 @@ class ClosetChanges @Inject constructor() {
     private val _boughtIds = MutableStateFlow<Set<String>>(emptySet())
     val boughtIds: StateFlow<Set<String>> = _boughtIds.asStateFlow()
 
+    // FR-39: "옷 등록하기" on the home tab asks the closet tab to open its register menu once
+    private val _registerMenuRequested = MutableStateFlow(false)
+    val registerMenuRequested: StateFlow<Boolean> = _registerMenuRequested.asStateFlow()
+
     fun notifyChanged() = _version.update { it + 1 }
+
+    fun requestRegisterMenu() { _registerMenuRequested.value = true }
+
+    fun consumeRegisterMenuRequest() { _registerMenuRequested.value = false }
 
     /** A piece was just bought: remember it for the NEW badge, then reload the closet. */
     fun notifyBought(clothesId: String?) {

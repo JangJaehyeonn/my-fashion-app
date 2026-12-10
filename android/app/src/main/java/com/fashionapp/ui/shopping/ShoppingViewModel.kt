@@ -40,8 +40,17 @@ data class ShoppingHomeState(
     val closetCount: Int? = null,
     val comboCount: Int? = null,
     val recentChecks: List<RecentCheckRow> = emptyList(),
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** FR-39: the closet size or combo count has never loaded because the request failed (not "0"). */
+    val summaryFailed: Boolean = false,
+    /** FR-39: the recent checks have never loaded because the request failed (not "no checks"). */
+    val historyFailed: Boolean = false,
+    val historyLoaded: Boolean = false
 ) {
+    /** FR-39: something failed and is shown as a notice; the tab reloads when it shows again. */
+    val hasFailure: Boolean
+        get() = summaryFailed || historyFailed
+
     /** Capture, gallery and product URL buttons are enabled only with a big enough closet. */
     val canCompare: Boolean
         get() = closetCount != null && closetCount >= MIN_CLOSET_SIZE
@@ -77,15 +86,26 @@ class ShoppingViewModel @Inject constructor(
             val historyResult = history.await()
             val failed = listOf(clothesResult, summaryResult, historyResult).any { it.isFailure }
             _state.update { current ->
+                val closetCount = clothesResult.getOrNull()?.size ?: current.closetCount
+                val comboCount = summaryResult.getOrNull()?.comboCount ?: current.comboCount
+                val historyLoaded = current.historyLoaded || historyResult.isSuccess
                 current.copy(
                     isLoading = false,
-                    closetCount = clothesResult.getOrNull()?.size ?: current.closetCount,
-                    comboCount = summaryResult.getOrNull()?.comboCount ?: current.comboCount,
+                    closetCount = closetCount,
+                    comboCount = comboCount,
                     recentChecks = historyResult.getOrNull()?.map { toRow(it) } ?: current.recentChecks,
-                    errorMessage = if (failed) MSG_LOAD_FAILED else null
+                    errorMessage = if (failed) MSG_LOAD_FAILED else null,
+                    summaryFailed = closetCount == null || comboCount == null,
+                    historyFailed = !historyLoaded,
+                    historyLoaded = historyLoaded
                 )
             }
         }
+    }
+
+    /** FR-39: back to the app on the shopping tab; reload only after a failure. */
+    fun onResume() {
+        if (_state.value.hasFailure && !_state.value.isLoading) load()
     }
 
     fun clearError() = _state.update { it.copy(errorMessage = null) }
@@ -119,6 +139,8 @@ class ShoppingViewModel @Inject constructor(
 
     companion object {
         const val MSG_LOAD_FAILED = "쇼핑 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+        const val MSG_SUMMARY_FAILED = "옷장 요약을 불러오지 못했어요"
+        const val MSG_HISTORY_FAILED = "최근 판정을 불러오지 못했어요"
         private const val DEFAULT_TITLE = "옷"
     }
 }

@@ -28,6 +28,8 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -122,6 +124,38 @@ class MySummaryViewModelTest {
         vm.load()
         advanceUntilIdle()
         assertEquals(MonthSummaryUi(wearText = "3회", checkText = "1회", plusText = "+2개"), vm.summary.value)
+    }
+
+    // ---- FR-39: a failed load is a notice with retry, not empty cells
+
+    @Test
+    fun `a failed first load shows the failure notice and resume reloads`() = runTest(dispatcher) {
+        wearApi.fail = true
+        vm.load()
+        advanceUntilIdle()
+        assertTrue(vm.failed.value)
+        assertEquals("이번 달 요약을 불러오지 못했어요", MySummaryViewModel.MSG_LOAD_FAILED)
+
+        wearApi.fail = false
+        wearApi.month = 5
+        vm.onResume()
+        advanceUntilIdle()
+
+        assertFalse(vm.failed.value)
+        assertEquals("5회", vm.summary.value.wearText)
+    }
+
+    @Test
+    fun `a failed refresh after a success keeps the values without the notice`() = runTest(dispatcher) {
+        vm.load()
+        advanceUntilIdle()
+        wearApi.fail = true
+        purchaseApi.fail = true
+
+        vm.load()
+        advanceUntilIdle()
+
+        assertFalse(vm.failed.value)
     }
 }
 

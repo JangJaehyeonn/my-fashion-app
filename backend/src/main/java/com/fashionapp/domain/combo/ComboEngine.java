@@ -64,6 +64,19 @@ public class ComboEngine {
         return combos;
     }
 
+    /**
+     * FR-39: the categories a combo requires (top, bottom, shoes, in that order) that the closet has none of.
+     * Empty when every required category has at least one piece, regardless of whether the pieces are compatible.
+     */
+    public List<ClothesCategory> missingForCombo(List<ComboItem> closet) {
+        return REQUIRED.stream()
+                .filter(category -> closet.stream().noneMatch(item -> item.category() == category))
+                .toList();
+    }
+
+    private static final List<ClothesCategory> REQUIRED =
+            List.of(ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.SHOES);
+
     private void forEachCombo(List<ComboItem> closet, Consumer<Combo> visitor) {
         List<ComboItem> tops = ofCategory(closet, ClothesCategory.TOP);
         List<ComboItem> bottoms = ofCategory(closet, ClothesCategory.BOTTOM);

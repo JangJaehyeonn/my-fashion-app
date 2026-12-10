@@ -57,7 +57,10 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.fashionapp.data.model.ClothesCategory
+import com.fashionapp.ui.common.LoadFailedNotice
 import com.fashionapp.ui.theme.WearonColors
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fashionapp.ui.theme.WearonShapes
 
 private val SubGray = Color(0xFF6B6458)
@@ -83,6 +86,8 @@ fun ShoppingScreen(
 
     // Reload whenever the tab is shown again, so closet changes are reflected
     LaunchedEffect(Unit) { viewModel.load() }
+    // FR-39: back to the app on this tab after a failed load -> load again
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
 
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let {
@@ -112,8 +117,13 @@ fun ShoppingScreen(
                 onProductUrl = onProductUrl
             )
             if (state.showClosetGuide) ClosetGuide(onGoToCloset)
-            SummaryRow(state.closetCount, state.comboCount)
-            RecentChecks(state.recentChecks)
+            // FR-39: a failed load is not "0벌" or "no checks": a notice with "다시 시도"
+            if (state.summaryFailed) {
+                LoadFailedNotice(ShoppingViewModel.MSG_SUMMARY_FAILED, onRetry = viewModel::load)
+            } else {
+                SummaryRow(state.closetCount, state.comboCount)
+            }
+            RecentChecks(state.recentChecks, state.historyLoaded, state.historyFailed, onRetry = viewModel::load)
             FittingCard(onOpenFitting)
         }
     }
@@ -239,11 +249,13 @@ private fun RowScope.SummaryCell(label: String, value: String) {
 }
 
 @Composable
-private fun RecentChecks(rows: List<RecentCheckRow>) {
+private fun RecentChecks(rows: List<RecentCheckRow>, loaded: Boolean, failed: Boolean, onRetry: () -> Unit) {
     Column {
         Text("최근 판정", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
         Spacer(Modifier.height(8.dp))
-        if (rows.isEmpty()) {
+        if (failed) {
+            LoadFailedNotice(ShoppingViewModel.MSG_HISTORY_FAILED, onRetry = onRetry)
+        } else if (loaded && rows.isEmpty()) {
             Text("아직 살까 말까 기록이 없어요", fontSize = 13.sp, color = FaintGray)
         }
         rows.forEachIndexed { index, row ->

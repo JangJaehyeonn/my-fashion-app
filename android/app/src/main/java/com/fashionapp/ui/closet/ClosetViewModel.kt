@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.api.ProgressRequestBody
+import com.fashionapp.data.image.BackgroundNotice
 import com.fashionapp.data.image.UploadImageCompressor
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
@@ -15,6 +16,7 @@ import com.fashionapp.data.repository.ProductPage
 import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.data.repository.WearRepository
+import com.fashionapp.ui.common.ComboHint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -101,6 +103,8 @@ class ClosetViewModel @Inject constructor(
 
     // Server totals; null until loaded (or when the request fails, the cell shows "-")
     private val _comboCount = MutableStateFlow<Int?>(null)
+    // FR-39: required kinds the closet has none of, from the server summary
+    private val _missingForCombo = MutableStateFlow<List<ClothesCategory>>(emptyList())
     private val _monthWearCount = MutableStateFlow<Int?>(null)
 
     // FR-19: result of the last closet list request; a failure is not an empty closet
@@ -118,6 +122,21 @@ class ClosetViewModel @Inject constructor(
         combine(_loadState, _clothes, grid) { state, clothes, grid ->
             ClosetList.body(state, clothes.isEmpty(), grid.items.isEmpty())
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClosetBody.LOADING)
+
+    /**
+     * FR-39: "신발을 1벌 등록하면 코디를 만들 수 있어요" under the summary row while the closet has pieces but no combo.
+     * An empty closet shows the empty notice (with the sample button) instead.
+     */
+    val comboHint: StateFlow<String?> =
+        combine(_clothes, _comboCount, _missingForCombo) { clothes, combos, missing ->
+            if (clothes.isEmpty()) null else ComboHint.text(combos, missing)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _isCreatingSample = MutableStateFlow(false)
+    val isCreatingSample = _isCreatingSample.asStateFlow()
+
+    /** FR-39: the home tab's "옷 등록하기" asked this tab to open the register menu. */
+    val registerMenuRequested: StateFlow<Boolean> = closetChanges.registerMenuRequested
 
     // 등록 진행 상황 (null = 등록 중 아님). current는 지금 처리 중인 사진 번호(1부터)
     private val _registerProgress = MutableStateFlow<RegisterProgress?>(null)
@@ -165,7 +184,10 @@ class ClosetViewModel @Inject constructor(
     // Combo and wear totals come from the server; a failure leaves the previous value
     private fun loadSummary() {
         viewModelScope.launch {
-            clothesRepository.getSummary().onSuccess { _comboCount.value = it.comboCount }
+            clothesRepository.getSummary().onSuccess {
+                _comboCount.value = it.comboCount
+                _missingForCombo.value = it.missing
+            }
         }
         viewModelScope.launch {
             wearRepository.getSummary().onSuccess { _monthWearCount.value = it.monthCount }
@@ -227,6 +249,21 @@ class ClosetViewModel @Inject constructor(
         }
     }
 
+    /** FR-39 "샘플 옷장으로 먼저 써보기" in the empty closet notice: same as the onboarding button (FR-32). */
+    fun createSampleCloset() {
+        if (_isCreatingSample.value || _clothes.value.isNotEmpty()) return
+        viewModelScope.launch {
+            _isCreatingSample.value = true
+            sampleClosetRepository.create()
+                // The version change reloads this tab and the other tabs
+                .onSuccess { closetChanges.notifyChanged() }
+                .onFailure { _message.value = ComboHint.MSG_SAMPLE_FAILED }
+            _isCreatingSample.value = false
+        }
+    }
+
+    fun onRegisterMenuShown() = closetChanges.consumeRegisterMenuRequest()
+
     fun selectSort(sort: ClosetSort) = changeView {
         _sort.value = sort
     }
@@ -244,23 +281,26 @@ class ClosetViewModel @Inject constructor(
     fun registerAll(context: Context, uris: List<Uri>) =
         runRegistration(uris.map { uri -> suspend { uploadOne(context, uri) } })
 
-    private fun runRegistration(jobs: List<suspend () -> Clothes>) {
+    private fun runRegistration(jobs: List<suspend () -> Registered>) {
         if (jobs.isEmpty() || _registerProgress.value != null) return
         viewModelScope.launch {
             val added = mutableListOf<Clothes>()
             var failed = 0
+            var originals = 0
             jobs.forEachIndexed { index, job ->
                 _registerProgress.value = RegisterProgress(current = index + 1, total = jobs.size)
                 runCatching { job() }
-                    .onSuccess { clothes ->
+                    .onSuccess { (clothes, backgroundFailed) ->
                         added += clothes
+                        if (backgroundFailed) originals++
                         // 끝까지 기다리지 않고 등록되는 대로 그리드에 바로 반영
                         _clothes.value = listOf(clothes) + _clothes.value
                     }
                     .onFailure { failed++ }
             }
             _registerProgress.value = null
-            _message.value = resultMessage(added, failed)
+            // FR-39: once per registration, say how many went up with the original photo
+            _message.value = BackgroundNotice.append(resultMessage(added, failed), added.size, originals)
             // New pieces change every card's combo count; reload so the cards show server values (FR-19)
             if (added.isNotEmpty()) loadClothes()
         }
@@ -299,24 +339,24 @@ class ClosetViewModel @Inject constructor(
         runRegistration(listOf(suspend { uploadFromUrl(imageUrl) }))
     }
 
-    private suspend fun uploadFromUrl(imageUrl: String): Clothes {
+    private suspend fun uploadFromUrl(imageUrl: String): Registered {
         setStage(RegisterStage.DOWNLOADING)
         val downloaded = productPageRepository.downloadImage(imageUrl).getOrThrow()
         setStage(RegisterStage.COMPRESSING)
-        val (bytes, mimeType) = prepareDownloaded(downloaded)
-        return uploadBytes(bytes, mimeType)
+        val prepared = prepareDownloaded(downloaded)
+        return Registered(uploadBytes(prepared.bytes, prepared.mimeType), prepared.backgroundFailed)
     }
 
-    private suspend fun prepareDownloaded(image: DownloadedImage): Pair<ByteArray, String> =
-        runCatching { compressor.compress(image.bytes) to "image/jpeg" }
-            .getOrElse { image.bytes to image.mimeType }
+    private suspend fun prepareDownloaded(image: DownloadedImage): PreparedImage =
+        runCatching { compressor.compressReporting(image.bytes).let { PreparedImage(it.bytes, "image/jpeg", it.backgroundFailed) } }
+            .getOrElse { PreparedImage(image.bytes, image.mimeType, backgroundFailed = false) }
 
-    private suspend fun uploadOne(context: Context, uri: Uri): Clothes {
+    private suspend fun uploadOne(context: Context, uri: Uri): Registered {
         setStage(RegisterStage.COMPRESSING)
         // 카메라 원본(수 MB)을 그대로 올리면 모바일 회선에서 업로드가 가장 오래 걸리므로 긴 변 1024px JPEG로 줄여서 올림.
         // FR-21: 압축 전에 기기 안에서 배경을 지운다(설정에서 끌 수 있고, 실패하면 원본 사진 그대로)
-        val (bytes, mimeType) = prepareImage(context, uri)
-        return uploadBytes(bytes, mimeType)
+        val prepared = prepareImage(context, uri)
+        return Registered(uploadBytes(prepared.bytes, prepared.mimeType), prepared.backgroundFailed)
     }
 
     private suspend fun uploadBytes(bytes: ByteArray, mimeType: String): Clothes {
@@ -331,16 +371,18 @@ class ClosetViewModel @Inject constructor(
     }
 
     // 압축에 실패하면(예: 구형 기기의 HEIC) 예전처럼 원본을 그대로 보냄. 실제 MIME 타입을 보내야 서버 허용 목록을 통과함 — "image/*" 금지
-    private suspend fun prepareImage(context: Context, uri: Uri): Pair<ByteArray, String> =
-        runCatching { compressor.compress { context.contentResolver.openInputStream(uri) } to "image/jpeg" }
-            .getOrElse {
-                withContext(Dispatchers.IO) {
-                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                    val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("파일을 열 수 없습니다")
-                    raw to mime
-                }
+    private suspend fun prepareImage(context: Context, uri: Uri): PreparedImage =
+        runCatching {
+            compressor.compressReporting { context.contentResolver.openInputStream(uri) }
+                .let { PreparedImage(it.bytes, "image/jpeg", it.backgroundFailed) }
+        }.getOrElse {
+            withContext(Dispatchers.IO) {
+                val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("파일을 열 수 없습니다")
+                PreparedImage(raw, mime, backgroundFailed = false)
             }
+        }
 
     // 진행률 콜백은 OkHttp 스레드에서 오므로 StateFlow.update로 안전하게 갱신하고, 값이 같으면 갱신하지 않음
     private fun setStage(stage: RegisterStage, percent: Int = 0) {
@@ -378,6 +420,11 @@ class ClosetViewModel @Inject constructor(
         const val MSG_SAMPLES_DELETE_FAILED = "샘플을 지우지 못했어요. 다시 시도해 주세요."
     }
 }
+
+/** FR-39: one registered piece and whether its photo kept the background (removal failed). */
+private data class Registered(val clothes: Clothes, val backgroundFailed: Boolean)
+
+private class PreparedImage(val bytes: ByteArray, val mimeType: String, val backgroundFailed: Boolean)
 
 /** FR-19: the grid's items and a version that changes only when the user changes the filter or sort. */
 data class ClosetGrid(

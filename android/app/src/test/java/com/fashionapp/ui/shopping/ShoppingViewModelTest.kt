@@ -184,6 +184,68 @@ class ShoppingViewModelTest {
         assertEquals(ShoppingViewModel.MSG_LOAD_FAILED, state.errorMessage)
     }
 
+    // ---- FR-39: failure is not "0벌" or "no checks"
+
+    @Test
+    fun `failed summary and history show failure notices, not zero or an empty list`() = runTest(dispatcher) {
+        clothesApi.failList = true
+        purchaseApi.fail = true
+
+        val state = loadedViewModel().state.value
+
+        assertTrue(state.summaryFailed)
+        assertTrue(state.historyFailed)
+        assertEquals("옷장 요약을 불러오지 못했어요", ShoppingViewModel.MSG_SUMMARY_FAILED)
+        assertEquals("최근 판정을 불러오지 못했어요", ShoppingViewModel.MSG_HISTORY_FAILED)
+    }
+
+    @Test
+    fun `an empty history after a success is the empty state, not a failure`() = runTest(dispatcher) {
+        clothesApi.clothes = closetOf(3)
+
+        val state = loadedViewModel().state.value
+
+        assertFalse(state.summaryFailed)
+        assertFalse(state.historyFailed)
+        assertTrue(state.historyLoaded)
+        assertTrue(state.recentChecks.isEmpty())
+    }
+
+    @Test
+    fun `resume after a failure reloads, and after a success it does not`() = runTest(dispatcher) {
+        purchaseApi.fail = true
+        val vm = loadedViewModel()
+        assertTrue(vm.state.value.historyFailed)
+
+        purchaseApi.fail = false
+        purchaseApi.records = listOf(record("p1", PurchaseVerdict.BUY, PurchaseDecision.BOUGHT, 1, null, null))
+        vm.onResume()
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.historyFailed)
+        assertEquals(listOf("p1"), vm.state.value.recentChecks.map { it.id })
+
+        val calls = clothesApi.listCalls
+        vm.onResume()
+        advanceUntilIdle()
+        assertEquals(calls, clothesApi.listCalls)
+    }
+
+    @Test
+    fun `a failed reload keeps the loaded values without a failure notice`() = runTest(dispatcher) {
+        clothesApi.clothes = closetOf(6)
+        val vm = loadedViewModel()
+        clothesApi.failList = true
+        clothesApi.failSummary = true
+        purchaseApi.fail = true
+
+        vm.load()
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.summaryFailed)
+        assertFalse(vm.state.value.historyFailed)
+    }
+
     private fun closetOf(size: Int): List<Clothes> = (1..size).map {
         Clothes(id = "c$it", imageUrl = "/api/images/c$it.jpg", category = ClothesCategory.TOP,
             color = "블랙", name = "옷 $it", createdAt = null)
@@ -213,10 +275,12 @@ private class FakeClothesApi : ClothesApi {
     var comboCount = 0
     var failList = false
     var failSummary = false
+    var listCalls = 0
 
     override suspend fun register(image: MultipartBody.Part): ApiResponse<Clothes> = error("unused")
 
     override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
+        listCalls++
         if (failList) throw RuntimeException("network")
         return ApiResponse(true, clothes, null)
     }

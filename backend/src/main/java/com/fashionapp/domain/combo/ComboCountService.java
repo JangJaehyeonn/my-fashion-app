@@ -1,6 +1,7 @@
 package com.fashionapp.domain.combo;
 
 import com.fashionapp.domain.clothes.Clothes;
+import com.fashionapp.domain.clothes.ClothesCategory;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.stereotype.Service;
@@ -49,6 +50,11 @@ public class ComboCountService {
     /** +N and the new valid combos when a hypothetical piece (attributes only) joins the closet. */
     public ComboAddition additionFor(List<Clothes> closet, ComboItem candidate) {
         return engine.addition(snapshotOf(closet), candidate);
+    }
+
+    /** FR-39: required combo categories (TOP/BOTTOM/SHOES) the closet has no piece of, in that order. */
+    public List<ClothesCategory> missingForCombo(List<Clothes> closet) {
+        return engine.missingForCombo(snapshotOf(closet));
     }
 
     /** Drops the cached result, e.g. when the account is deleted. */

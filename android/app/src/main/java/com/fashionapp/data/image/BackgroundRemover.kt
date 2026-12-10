@@ -22,6 +22,18 @@ fun interface SubjectSegmenter {
     suspend fun foregroundMask(image: ArgbImage): FloatArray?
 }
 
+/** FR-39: what happened to the background of one photo. */
+enum class BackgroundOutcome {
+    /** The setting is off; the original was used on purpose. */
+    OFF,
+    REMOVED,
+    /** The setting is on but removal did not work; the original was used. */
+    FAILED
+}
+
+/** The image to upload and how its background step went. */
+class BackgroundRemoval(val image: ArgbImage, val outcome: BackgroundOutcome)
+
 /**
  * FR-21: replaces the photo background with a light solid color before upload.
  * Any problem (setting off, image too large, segmentation error or timeout, wrong mask size,
@@ -32,12 +44,21 @@ class BackgroundRemover @Inject constructor(
     private val settings: BackgroundRemovalSettings,
     private val segmenter: SubjectSegmenter
 ) {
-    suspend fun process(image: ArgbImage): ArgbImage {
-        if (!settings.enabled.value) return image
-        if (image.width.toLong() * image.height > MAX_PIXELS) return image
-        val mask = segment(image) ?: return image
-        return composite(image, mask) ?: image
+    suspend fun process(image: ArgbImage): ArgbImage = remove(image).image
+
+    /**
+     * FR-39: same as [process] but also tells whether the background was removed, so the caller can let the user
+     * know that a photo went up as the original although the setting is on. The photo itself is never logged.
+     */
+    suspend fun remove(image: ArgbImage): BackgroundRemoval {
+        if (!settings.enabled.value) return BackgroundRemoval(image, BackgroundOutcome.OFF)
+        if (image.width.toLong() * image.height > MAX_PIXELS) return failed(image)
+        val mask = segment(image) ?: return failed(image)
+        val composited = composite(image, mask) ?: return failed(image)
+        return BackgroundRemoval(composited, BackgroundOutcome.REMOVED)
     }
+
+    private fun failed(image: ArgbImage) = BackgroundRemoval(image, BackgroundOutcome.FAILED)
 
     private suspend fun segment(image: ArgbImage): FloatArray? = try {
         withTimeout(TIMEOUT_MS) { segmenter.foregroundMask(image) }

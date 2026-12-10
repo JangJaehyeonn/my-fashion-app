@@ -58,6 +58,9 @@ import coil.compose.AsyncImage
 import com.fashionapp.data.model.BodyType
 import com.fashionapp.data.model.UserProfile
 import com.fashionapp.ui.theme.WearonColors
+import com.fashionapp.ui.common.LoadFailedNotice
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fashionapp.ui.theme.WearonShapes
 
 @Composable
@@ -76,6 +79,8 @@ fun MyPageScreen(
     val boughtRows by summaryViewModel.bought.collectAsState()
     val profile by viewModel.profile.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val profileFailed by viewModel.profileFailed.collectAsState()
+    val summaryFailed by summaryViewModel.failed.collectAsState()
     val isDeleting by viewModel.isDeleting.collectAsState()
     val deleteError by viewModel.deleteError.collectAsState()
     val context = LocalContext.current
@@ -88,6 +93,11 @@ fun MyPageScreen(
         viewModel.loadProfile()
         // FR-20: this month's summary and bought pieces follow the server each time the tab shows
         summaryViewModel.load()
+    }
+    // FR-39: back to the app on this tab after a failed load -> load again
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onResume()
+        summaryViewModel.onResume()
     }
 
     if (showRevokeDialog) {
@@ -195,14 +205,23 @@ fun MyPageScreen(
                     CircularProgressIndicator(color = WearonColors.Ink, strokeWidth = 2.dp)
                 }
             } else {
-                ProfileHeader(
-                    nickname = profile?.nickname ?: "사용자",
-                    // FR-20 ui-spec: login method (아이디 로그인 / Google / Kakao) under the nickname
-                    loginMethod = LoginMethodLabel.of(profile?.provider),
-                    profileImageUrl = profile?.profileImageUrl
-                )
+                // FR-39: a failed load is not an empty profile or empty month: a notice with "다시 시도"
+                if (profileFailed) {
+                    LoadFailedNotice(MSG_PROFILE_FAILED, onRetry = viewModel::loadProfile)
+                } else {
+                    ProfileHeader(
+                        nickname = profile?.nickname ?: "사용자",
+                        // FR-20 ui-spec: login method (아이디 로그인 / Google / Kakao) under the nickname
+                        loginMethod = LoginMethodLabel.of(profile?.provider),
+                        profileImageUrl = profile?.profileImageUrl
+                    )
+                }
                 Spacer(Modifier.height(20.dp))
-                MonthSummaryRow(monthSummary)
+                if (summaryFailed) {
+                    LoadFailedNotice(MySummaryViewModel.MSG_LOAD_FAILED, onRetry = summaryViewModel::load)
+                } else {
+                    MonthSummaryRow(monthSummary)
+                }
                 if (boughtRows.isNotEmpty()) {
                     Spacer(Modifier.height(20.dp))
                     BoughtList(boughtRows)

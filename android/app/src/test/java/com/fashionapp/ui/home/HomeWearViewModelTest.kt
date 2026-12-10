@@ -230,6 +230,39 @@ class HomeWearViewModelTest {
 
         assertEquals(LaundryButtonState.DONE, vm.laundryState(washed))
     }
+
+    // ---- FR-39: a failed wear summary is a notice with retry, not "no wears"
+
+    @Test
+    fun `a failed week summary shows the failure notice and resume reloads it`() = runTest(dispatcher) {
+        api.failSummary = true
+        vm.loadSummary()
+        advanceUntilIdle()
+        assertEquals(true, vm.weekFailed.value)
+        assertNull(vm.weekCard.value)
+        assertEquals("착용 기록을 불러오지 못했어요", HomeWearViewModel.MSG_WEEK_FAILED)
+
+        api.failSummary = false
+        api.week = 2
+        vm.onResume()
+        advanceUntilIdle()
+
+        assertEquals(false, vm.weekFailed.value)
+        assertEquals("이번 주 착용 기록 2회", vm.weekCard.value?.weekText)
+    }
+
+    @Test
+    fun `a failed refresh keeps the shown card without the notice`() = runTest(dispatcher) {
+        vm.loadSummary()
+        advanceUntilIdle()
+        api.failSummary = true
+
+        vm.loadSummary()
+        advanceUntilIdle()
+
+        assertEquals(false, vm.weekFailed.value)
+        assertEquals("이번 주 착용 기록 0회", vm.weekCard.value?.weekText)
+    }
 }
 
 private class FakeLaundryClothesApi : ClothesApi {

@@ -151,11 +151,12 @@ public class ClothesService {
         return ids;
     }
 
-    /** FR-09: closet summary with the total number of valid combos. */
+    /** FR-09/FR-39: closet summary with the total number of valid combos and the required categories missing. */
     @Transactional(readOnly = true)
     public ClosetSummaryResponse getSummary(UUID userId) {
         List<Clothes> closet = clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId);
-        return new ClosetSummaryResponse(comboCountService.statsFor(userId, closet).total());
+        return new ClosetSummaryResponse(comboCountService.statsFor(userId, closet).total(),
+                comboCountService.missingForCombo(closet));
     }
 
     // 임베딩 재계산(AI 호출)을 기다리는 동안 커넥션을 붙잡지 않도록 트랜잭션을 걸지 않음 (register와 같은 이유)

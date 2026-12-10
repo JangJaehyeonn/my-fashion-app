@@ -421,6 +421,50 @@ class OnboardingViewModelTest {
         assertTrue(vm.state.value.canUseSample)
         assertEquals(0, closetChanges.version.value)
     }
+
+    // ---- FR-39: background removal fallback notice
+
+    private fun TestScope.onboardingWith(compressor: FakeCompressor): OnboardingViewModel {
+        val vm = OnboardingViewModel(ClothesRepository(api), closetChanges, gate, compressor, SampleClosetRepository(sampleApi))
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun `a registration whose background could not be removed still registers and says so once`() = runTest(dispatcher) {
+        api.count = 0
+        val vm = onboardingWith(FakeCompressor().apply { backgroundFailures = 1 })
+
+        vm.registerAll(listOf(photo()))
+        advanceUntilIdle()
+
+        assertEquals(1, api.registered)
+        assertEquals("1/5", vm.state.value.progressText)
+        assertEquals("배경을 지우지 못해 원본 사진으로 등록했어요", vm.state.value.message)
+    }
+
+    @Test
+    fun `several photos tell at the end how many went up as the original`() = runTest(dispatcher) {
+        api.count = 0
+        val vm = onboardingWith(FakeCompressor().apply { backgroundFailures = 2 })
+
+        vm.registerAll(listOf(photo(), photo(), photo()))
+        advanceUntilIdle()
+
+        assertEquals(3, api.registered)
+        assertEquals("2벌은 원본 사진으로 등록했어요", vm.state.value.message)
+    }
+
+    @Test
+    fun `removed backgrounds add no notice`() = runTest(dispatcher) {
+        api.count = 0
+        val vm = onboardingWith(FakeCompressor())
+
+        vm.registerAll(listOf(photo(), photo()))
+        advanceUntilIdle()
+
+        assertNull(vm.state.value.message)
+    }
 }
 
 /** A MainViewModel gate for tests that do not care about the onboarding (closet already big enough). */

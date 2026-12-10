@@ -118,6 +118,63 @@ class BackgroundRemoverTest {
         assertEquals(0, segmenter.calls)
     }
 
+    // ---- FR-39: the outcome is reported so registration can tell the user
+
+    @Test
+    fun `remove reports REMOVED when the background was replaced`() = runTest {
+        segmenter.mask = centerMask
+
+        val result = remover.remove(photo)
+
+        assertEquals(BackgroundOutcome.REMOVED, result.outcome)
+        assertEquals(BackgroundRemover.BACKGROUND_COLOR, result.image.pixels[0])
+    }
+
+    @Test
+    fun `remove reports FAILED with the original on a segmentation error, no subject, timeout or tiny subject`() = runTest {
+        segmenter.error = IllegalStateException("model not downloaded")
+        assertFailedWithOriginal()
+
+        segmenter.error = null
+        segmenter.mask = null
+        assertFailedWithOriginal()
+
+        segmenter.mask = FloatArray(16) { 0f }
+        assertFailedWithOriginal()
+
+        segmenter.hang = true
+        assertFailedWithOriginal()
+    }
+
+    @Test
+    fun `remove reports OFF, not a failure, when the setting is off`() = runTest {
+        settings.setEnabled(false)
+
+        val result = remover.remove(photo)
+
+        assertEquals(BackgroundOutcome.OFF, result.outcome)
+        assertSame(photo, result.image)
+    }
+
+    @Test
+    fun `notice is one sentence for a single registration and a count for several`() {
+        assertEquals("배경을 지우지 못해 원본 사진으로 등록했어요", BackgroundNotice.message(registered = 1, originals = 1))
+        assertEquals("2벌은 원본 사진으로 등록했어요", BackgroundNotice.message(registered = 3, originals = 2))
+        assertNull(BackgroundNotice.message(registered = 3, originals = 0))
+        assertNull(BackgroundNotice.message(registered = 0, originals = 0))
+        assertEquals(
+            "상의 · 블랙(으)로 등록했어요. 배경을 지우지 못해 원본 사진으로 등록했어요",
+            BackgroundNotice.append("상의 · 블랙(으)로 등록했어요", registered = 1, originals = 1)
+        )
+        assertEquals("3벌을 등록했어요", BackgroundNotice.append("3벌을 등록했어요", registered = 3, originals = 0))
+    }
+
+    private suspend fun assertFailedWithOriginal() {
+        val result = remover.remove(photo)
+        assertEquals(BackgroundOutcome.FAILED, result.outcome)
+        assertSame(photo, result.image)
+    }
+
     @Test
     fun `composite rejects a mismatched mask`() {
         assertNull(BackgroundRemover.composite(photo, FloatArray(3)))
