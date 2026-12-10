@@ -507,6 +507,116 @@ class ClosetViewModelTest {
         assertEquals(1, sampleApi.deleteCalls)
     }
 
+    // ---- FR-19 load failure is not an empty closet ----
+
+    private fun TestScope.offline(): ClosetViewModel {
+        clothesApi.failList = true
+        val vm = loaded()
+        vm.body.launchIn(backgroundScope)
+        advanceUntilIdle()
+        return vm
+    }
+
+    @Test
+    fun `a failed list load shows the failure notice with retry, not the empty closet`() = runTest(dispatcher) {
+        val vm = offline()
+
+        assertEquals(ClosetLoadState.FAILED, vm.loadState.value)
+        assertEquals(ClosetBody.FAILED, vm.body.value)
+        assertEquals("옷장을 불러오지 못했어요", ClosetList.MSG_LOAD_FAILED)
+        // The summary row shows "-" even though the server totals answered
+        assertEquals(ClosetSummaryRow.UNKNOWN, vm.summary.value)
+        // The notice is on screen; no extra toast
+        assertNull(vm.message.value)
+    }
+
+    @Test
+    fun `retry after a failure fills the closet`() = runTest(dispatcher) {
+        val vm = offline()
+        clothesApi.failList = false
+
+        vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(ClosetLoadState.SUCCESS, vm.loadState.value)
+        assertEquals(ClosetBody.GRID, vm.body.value)
+        assertEquals(5, vm.filteredClothes.value.size)
+        assertEquals(ClosetSummaryRow(comboCount = 12, monthWearCount = 7, unwornCount = 1), vm.summary.value)
+    }
+
+    @Test
+    fun `ON_RESUME after a failure reloads and fills the closet`() = runTest(dispatcher) {
+        val vm = offline()
+        clothesApi.failList = false
+
+        vm.onResume()
+        advanceUntilIdle()
+
+        assertEquals(ClosetBody.GRID, vm.body.value)
+        assertEquals(listOf("knit", "jeans", "boots", "shirt", "unknown"), vm.ids())
+    }
+
+    @Test
+    fun `ON_RESUME while still offline stays failed, and after a success it does not reload`() = runTest(dispatcher) {
+        val vm = offline()
+        val calls = clothesApi.listCalls
+        vm.onResume()
+        advanceUntilIdle()
+        assertEquals(calls + 1, clothesApi.listCalls)
+        assertEquals(ClosetBody.FAILED, vm.body.value)
+
+        clothesApi.failList = false
+        vm.onResume()
+        advanceUntilIdle()
+        val afterSuccess = clothesApi.listCalls
+        vm.onResume()
+        advanceUntilIdle()
+        assertEquals(afterSuccess, clothesApi.listCalls)
+    }
+
+    @Test
+    fun `the empty closet notice shows only after a successful load with 0 pieces`() = runTest(dispatcher) {
+        clothesApi.clothes = emptyList()
+        val vm = ClosetViewModel(
+            ClothesRepository(clothesApi), ProductPageRepository(), closetChanges, WearRepository(wearApi),
+            FakeCompressor(), SampleClosetRepository(sampleApi), clock
+        )
+        vm.body.launchIn(backgroundScope)
+        // Before the first answer: spinner, not the empty notice
+        assertEquals(ClosetBody.LOADING, vm.body.value)
+        advanceUntilIdle()
+
+        assertEquals(ClosetLoadState.SUCCESS, vm.loadState.value)
+        assertEquals(ClosetBody.EMPTY, vm.body.value)
+    }
+
+    @Test
+    fun `body picks failure, spinner, empty, filtered empty or grid`() {
+        assertEquals(ClosetBody.FAILED, ClosetList.body(ClosetLoadState.FAILED, closetEmpty = true, gridEmpty = true))
+        assertEquals(ClosetBody.LOADING, ClosetList.body(ClosetLoadState.LOADING, closetEmpty = true, gridEmpty = true))
+        assertEquals(ClosetBody.EMPTY, ClosetList.body(ClosetLoadState.SUCCESS, closetEmpty = true, gridEmpty = true))
+        assertEquals(ClosetBody.EMPTY_FILTERED, ClosetList.body(ClosetLoadState.SUCCESS, closetEmpty = false, gridEmpty = true))
+        assertEquals(ClosetBody.GRID, ClosetList.body(ClosetLoadState.SUCCESS, closetEmpty = false, gridEmpty = false))
+        // A reload in flight or a failed reload keeps the pieces already shown
+        assertEquals(ClosetBody.GRID, ClosetList.body(ClosetLoadState.LOADING, closetEmpty = false, gridEmpty = false))
+        assertEquals(ClosetBody.GRID, ClosetList.body(ClosetLoadState.FAILED, closetEmpty = false, gridEmpty = false))
+    }
+
+    @Test
+    fun `a failed reload keeps the loaded pieces and shows a toast`() = runTest(dispatcher) {
+        val vm = loaded()
+        vm.body.launchIn(backgroundScope)
+        clothesApi.failList = true
+
+        vm.loadClothes()
+        advanceUntilIdle()
+
+        assertEquals(ClosetBody.GRID, vm.body.value)
+        assertEquals(5, vm.filteredClothes.value.size)
+        assertEquals(1, vm.summary.value.unwornCount)
+        assertEquals("옷장을 불러오지 못했어요.", vm.message.value)
+    }
+
     @Test
     fun `finishing with nothing in the laundry sends nothing`() = runTest(dispatcher) {
         val vm = loaded()
@@ -521,6 +631,8 @@ private class ClosetFakeClothesApi : ClothesApi {
     var clothes: List<Clothes> = emptyList()
     var failSummary = false
     var failStatus = false
+    var failList = false
+    var listCalls = 0
     val statusRequests = mutableListOf<ClothesStatusRequest>()
 
     // Like the server: the listed pieces get the new status
@@ -533,7 +645,11 @@ private class ClosetFakeClothesApi : ClothesApi {
 
     override suspend fun register(image: MultipartBody.Part): ApiResponse<Clothes> = error("unused")
 
-    override suspend fun getMyClothes(): ApiResponse<List<Clothes>> = ApiResponse(true, clothes, null)
+    override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
+        listCalls++
+        if (failList) throw RuntimeException("network")
+        return ApiResponse(true, clothes, null)
+    }
 
     override suspend fun getSummary(): ApiResponse<ClosetSummary> {
         if (failSummary) throw RuntimeException("network")

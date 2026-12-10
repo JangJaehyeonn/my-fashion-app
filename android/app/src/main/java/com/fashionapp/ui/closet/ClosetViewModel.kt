@@ -103,13 +103,21 @@ class ClosetViewModel @Inject constructor(
     private val _comboCount = MutableStateFlow<Int?>(null)
     private val _monthWearCount = MutableStateFlow<Int?>(null)
 
+    // FR-19: result of the last closet list request; a failure is not an empty closet
+    private val _loadState = MutableStateFlow(ClosetLoadState.LOADING)
+    val loadState = _loadState.asStateFlow()
+
     val summary: StateFlow<ClosetSummaryRow> =
-        combine(_clothes, _comboCount, _monthWearCount, _today) { clothes, combos, month, today ->
-            ClosetSummaryRow(combos, month, ClosetList.unwornCount(clothes, today))
+        combine(_clothes, _comboCount, _monthWearCount, _today, _loadState) { clothes, combos, month, today, state ->
+            if (closetUnavailable(state, clothes)) ClosetSummaryRow.UNKNOWN
+            else ClosetSummaryRow(combos, month, ClosetList.unwornCount(clothes, today))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClosetSummaryRow())
 
-    private val _isLoading = MutableStateFlow(false)
-    val isLoading = _isLoading.asStateFlow()
+    /** FR-19: spinner, failure notice with "다시 시도", empty notice or the grid. */
+    val body: StateFlow<ClosetBody> =
+        combine(_loadState, _clothes, grid) { state, clothes, grid ->
+            ClosetList.body(state, clothes.isEmpty(), grid.items.isEmpty())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClosetBody.LOADING)
 
     // 등록 진행 상황 (null = 등록 중 아님). current는 지금 처리 중인 사진 번호(1부터)
     private val _registerProgress = MutableStateFlow<RegisterProgress?>(null)
@@ -125,19 +133,34 @@ class ClosetViewModel @Inject constructor(
 
     fun loadClothes() {
         viewModelScope.launch {
-            _isLoading.value = true
+            _loadState.value = ClosetLoadState.LOADING
             _today.value = LocalDate.now(clock)
             clothesRepository.getMyClothes()
                 .onSuccess { clothes ->
                     _clothes.value = clothes
                     // Nothing left in the laundry (e.g. its days passed): the basket chip is gone, go back to all
                     if (ClosetList.laundryCount(clothes) == 0) _laundryOnly.value = false
+                    _loadState.value = ClosetLoadState.SUCCESS
                 }
-                .onFailure { _message.value = "옷장을 불러오지 못했어요." }
-            _isLoading.value = false
+                .onFailure {
+                    _loadState.value = ClosetLoadState.FAILED
+                    // The failure notice covers an empty screen; a kept list only gets a toast
+                    if (_clothes.value.isNotEmpty()) _message.value = "${ClosetList.MSG_LOAD_FAILED}."
+                }
         }
         loadSummary()
     }
+
+    /** FR-19 "다시 시도" button under the failure notice. */
+    fun retry() = loadClothes()
+
+    /** FR-19: the closet tab shows again (tab switch, back to the app); reload only if the last load failed. */
+    fun onResume() {
+        if (_loadState.value == ClosetLoadState.FAILED) loadClothes()
+    }
+
+    private fun closetUnavailable(state: ClosetLoadState, clothes: List<Clothes>) =
+        state == ClosetLoadState.FAILED && clothes.isEmpty()
 
     // Combo and wear totals come from the server; a failure leaves the previous value
     private fun loadSummary() {

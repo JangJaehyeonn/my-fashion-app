@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -63,6 +65,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.ui.common.createCameraImageUri
@@ -91,7 +95,7 @@ fun ClosetScreen(
     val isFinishingLaundry by viewModel.isFinishingLaundry.collectAsState()
     val sampleNotice by viewModel.sampleNotice.collectAsState()
     val isDeletingSamples by viewModel.isDeletingSamples.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
+    val body by viewModel.body.collectAsState()
     val registerProgress by viewModel.registerProgress.collectAsState()
     val isRegistering = registerProgress != null
     val message by viewModel.message.collectAsState()
@@ -142,6 +146,9 @@ fun ClosetScreen(
         if (granted) launchCamera() else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
+    // FR-19: back on the closet tab (tab switch, app resume) after a failed load -> load again
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
+
     LaunchedEffect(message) {
         message?.let {
             snackbarHostState.showSnackbar(it)
@@ -167,7 +174,7 @@ fun ClosetScreen(
                     .padding(start = 20.dp, end = 12.dp, top = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("옷장 ${counts[null] ?: 0}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
+                Text(if (body == ClosetBody.FAILED) "옷장" else "옷장 ${counts[null] ?: 0}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
                 Spacer(Modifier.weight(1f))
                 Box {
                     Row(
@@ -260,12 +267,14 @@ fun ClosetScreen(
                 }
             }
 
-            when {
-                isLoading && clothes.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            when (body) {
+                ClosetBody.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = WearonColors.BeigeDeep)
                 }
-                clothes.isEmpty() -> EmptyCloset(isFiltered = selectedCategory != null)
-                else -> LazyVerticalGrid(
+                ClosetBody.FAILED -> ClosetLoadFailed(onRetry = viewModel::retry)
+                ClosetBody.EMPTY -> EmptyCloset(isFiltered = false)
+                ClosetBody.EMPTY_FILTERED -> EmptyCloset(isFiltered = true)
+                ClosetBody.GRID -> LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     state = gridState,
                     // 좌우 여백과 간격을 줄여 사진을 최대한 크게 (쇼핑몰 상품 그리드 느낌)
@@ -327,6 +336,27 @@ internal fun Modifier.dashedBorder(color: Color): Modifier = drawWithContent {
         cornerRadius = CornerRadius(4.dp.toPx()),
         style = Stroke(width = stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
     )
+}
+
+// FR-19: the list could not be loaded; never shown as an empty closet
+@Composable
+private fun ClosetLoadFailed(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(40.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(ClosetList.MSG_LOAD_FAILED, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+        Spacer(Modifier.height(14.dp))
+        OutlinedButton(
+            onClick = onRetry,
+            modifier = Modifier.heightIn(min = 44.dp),
+            shape = WearonShapes.Image,
+            border = BorderStroke(1.dp, WearonColors.Ink)
+        ) {
+            Text("다시 시도", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
+        }
+    }
 }
 
 @Composable

@@ -66,7 +66,7 @@ internal fun SummaryRow(summary: ClosetSummaryRow, onUnwornClick: () -> Unit) {
         SummaryDivider()
         SummaryCell(
             "잘 안 입는 옷",
-            "${summary.unwornCount}벌 ›",
+            summary.unwornCount?.let { "${it}벌 ›" } ?: "-",
             Modifier.weight(1f).clickable(onClickLabel = "적게 입은 순으로 보기", onClick = onUnwornClick),
             valueColor = WearonColors.Accent
         )
