@@ -26,10 +26,46 @@ enum class ClothesBadge(val label: String) {
 data class ClosetSummaryRow(
     val comboCount: Int? = null,
     val monthWearCount: Int? = null,
-    val unwornCount: Int = 0
-)
+    // null = the closet list could not be loaded (the cell shows "-")
+    val unwornCount: Int? = 0
+) {
+    companion object {
+        /** FR-19: every cell shows "-" while the closet list failed to load. */
+        val UNKNOWN = ClosetSummaryRow(comboCount = null, monthWearCount = null, unwornCount = null)
+    }
+}
+
+/** FR-19: result of the last closet list request. */
+enum class ClosetLoadState { LOADING, SUCCESS, FAILED }
+
+/** FR-19: what the area under the sort row shows. */
+enum class ClosetBody {
+    /** Spinner: nothing to show yet and a request is in flight. */
+    LOADING,
+    /** "옷장을 불러오지 못했어요" + "다시 시도": the list failed and nothing was loaded. */
+    FAILED,
+    /** "아직 등록된 옷이 없어요": the list loaded and the closet has 0 pieces. */
+    EMPTY,
+    /** "이 카테고리에 등록된 옷이 없어요": the closet has pieces but the filter shows none. */
+    EMPTY_FILTERED,
+    GRID
+}
 
 object ClosetList {
+
+    const val MSG_LOAD_FAILED = "옷장을 불러오지 못했어요"
+
+    /**
+     * FR-19: a failed or unfinished load is never shown as an empty closet.
+     * A failed reload that still has the previous pieces keeps showing them.
+     */
+    fun body(state: ClosetLoadState, closetEmpty: Boolean, gridEmpty: Boolean): ClosetBody = when {
+        closetEmpty && state == ClosetLoadState.FAILED -> ClosetBody.FAILED
+        closetEmpty && state == ClosetLoadState.LOADING -> ClosetBody.LOADING
+        closetEmpty -> ClosetBody.EMPTY
+        gridEmpty -> ClosetBody.EMPTY_FILTERED
+        else -> ClosetBody.GRID
+    }
 
     // Newest first; createdAt is ISO-8601 so string order is time order. Missing dates go last.
     private val RECENT_FIRST: Comparator<Clothes> =
