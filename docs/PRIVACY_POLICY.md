@@ -18,8 +18,8 @@
 - [x] 운영자: 장재현
 - [ ] 시행일, 문의 이메일 (두 페이지 공통)
 - [x] 서버 접속 기록 보관 기간: 3개월로 기재 — ⚠️ **현재 설정은 이를 보장하지 않음** (아래 "로그 보관 실태")
-- [ ] 국외 이전(`privacy.html` 5항)의 `[ ]` 값: OpenAI·Hugging Face 법인명·연락처·국가·보유 기간, Tencent Cloud COS 리전, 서비스 서버 리전. 코드로는 확인할 수 없는 값이라 비워 둠
-- [ ] 국외 이전 근거 검토: Hugging Face는 앱에서 별도 동의를 받지만(`vton_consent_at`), OpenAI 전송에는 별도 동의 화면이 없음 — 처리방침 공개만으로 충분한지 법령 기준 확인
+- [ ] 국외 이전(`privacy.html` 5항)의 `[ ]` 값: OpenAI 법인명·연락처·국가·보유 기간, Google(Gemini API) 연락처·보유 기간, Tencent Cloud COS 리전, 서비스 서버 리전. 코드로는 확인할 수 없는 값이라 비워 둠
+- [ ] 국외 이전 근거 검토: Google(Gemini API, 미국) 가상 피팅 전송은 앱에서 별도 동의를 받지만(`vton_consent_at`, `vton_consent_version`), OpenAI 전송에는 별도 동의 화면이 없음 — 처리방침 공개만으로 충분한지 법령 기준 확인
 - [ ] 동의 이력: 철회하면 `vton_consent_at`를 지워 이력이 남지 않음. 동의·철회 이력을 따로 보관해야 하는지 확인
 - [ ] 이미지 저장소: 로컬 디스크로 운영하면 5항의 COS 행을 지우고 "서비스 서버"로
 - [x] 만 14세 미만: 가입 불가 (가입 시 확인 구현됨)
@@ -36,12 +36,13 @@
 | 옷·진단·피팅 결과 이미지와 분류/진단 결과 저장 | `Clothes`, `StyleDiagnosis`, `VtonService` → `ImageStorage` (`clothes|diagnosis|vton/<userId>/<uuid>`) |
 | 전신 사진은 저장하지 않고 AI 합성에만 사용 | `VtonService.tryOn`: 업로드 원본은 AI 서버로만 전달, 결과 이미지만 저장 |
 | OpenAI에 옷·진단 사진, 체형 프로필, 옷 이름·색상, 상황·날씨 전달 | `ai-server`의 `clothes_service`, `diagnosis_service`, `recommend_service`(키·몸무게·체형·스타일이 프롬프트에 들어감) |
-| Hugging Face 공개 Space에 전신·옷 사진 전달 | `ai-server/app/services/vton_service.py` (`yisol/IDM-VTON`, `gradio_client`) |
+| Google(Gemini API, 미국)에 전신·옷 사진 전달 (FR-37, 운영은 `VTON_ENGINE=gemini`) | `ai-server/app/services/vton_gemini.py` (`google-genai`, `VTON_GEMINI_MODEL`), 엔진 선택 `vton_service.py` |
+| 유료 API라 보낸 사진을 Google이 모델 학습에 쓰지 않음, 원본 전신 사진은 Wearon이 저장하지 않음 | `GEMINI_API_KEY`(유료 키), `VtonService.tryOn`(결과만 저장, 재사용 키는 사진 SHA-256 해시만 7일 보관 `VtonResultCache`) |
 | 위치: 대략적 위치만, 반올림, OpenWeatherMap 전송, 계정과 연결 저장 안 함, 최대 30분 캐시 | 앱 `LocationProvider`(`ACCESS_COARSE_LOCATION`, 소수 둘째 자리 반올림), `WeatherService`(서버 재반올림, Caffeine 10분·Redis 30분), `OpenWeatherClient` |
 | 리프레시 토큰 14일, 로그인 실패 기록 5분 | `application.yml`(`refresh-token-expiry`), `AuthTokenService`, `LoginAttemptLimiter` |
-| 가상 피팅 동의: 첫 사용 시 동의, 시각 저장, 철회 가능, 미동의면 전송 안 함 | `User.vtonConsentAt`, `POST/DELETE /api/users/me/consents/vton`, `VtonService`(미동의 403, AI 호출 전), 앱 `FittingScreen` 동의 다이얼로그·상시 안내, 마이 탭 철회 (`VtonConsentIntegrationTest`) |
+| 가상 피팅 동의: 첫 사용 시 동의, 시각·안내문 버전 저장, 버전이 바뀌면 다시 동의, 철회 가능, 미동의면 전송 안 함 | `User.vtonConsentAt`·`vtonConsentVersion`(`ConsentType.VTON` = `google-gemini-2026-12`), `POST/DELETE /api/users/me/consents/vton`, `VtonService`(미동의 403, AI 호출 전), 앱 `FittingScreen` 동의 다이얼로그·상시 안내, 마이 탭 철회 (`VtonConsentIntegrationTest`) |
 | 만 14세 이상 확인: 아이디 가입·소셜 첫 가입 모두, 시각 저장 | `SignupRequest.ageOver14`, `User.ageConfirmedAt`, `AgeGateInterceptor`, 앱 `AgeGateScreen` (`AgeGateIntegrationTest`) |
-| Hugging Face Space 운영자 | `ai-server/app/core/config.py` `hf_vton_space_id = "yisol/IDM-VTON"` |
+| 가상 피팅 전송처 | `ai-server/app/core/config.py` `vton_engine`, `vton_gemini_model` (운영 `VTON_ENGINE=gemini`) |
 | 살까 말까 사진 30분 임시 보관, 결정 즉시·30분 뒤 삭제, 사면 옷장 사진으로 이동 | `PurchaseCheck.PHOTO_TTL`(30분), `PurchaseRecordService.finish`·`buy`, `PurchaseTempPhotoCleaner.deleteExpiredPhotos`(1분마다), Redis 임시 속성 `PurchaseDraftStore` |
 | 살까 말까 기록: 사진 없이 이름·카테고리·색상·가격·판정·코디 수·결정 | `PurchaseCheck`(`purchase_checks`), `PurchaseRecordResponse` |
 | 착용 기록: 옷·날짜, 옷 삭제·탈퇴 시 삭제 | `WearRecord`(`wear_records`), `ClothesService.delete`, `AccountDeletionService` |
@@ -55,7 +56,7 @@
 ## 앱 안내 문구와의 일치
 
 - [x] 홈 위치 권한 안내: "대략적인 위치(약 1km 범위)를 날씨 조회에만 사용해요. 날씨 제공을 위해 OpenWeatherMap에 전달되며, 계정과 연결해 저장하지 않아요."
-- [x] 가상 피팅: 첫 사용 동의 화면 + 피팅 화면 상시 안내 + 마이 탭 철회
+- [x] 가상 피팅: 첫 사용 동의 화면 + 피팅 화면 상시 안내 + 마이 탭 철회 — 모두 "Google(Gemini API, 미국)"으로 표기 (FR-37, `FittingCopy`)
 
 ## 로그 보관 실태 (2026-11-08 확인) — 처리방침의 "3개월"과 불일치
 

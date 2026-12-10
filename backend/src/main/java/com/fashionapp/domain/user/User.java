@@ -1,5 +1,6 @@
 package com.fashionapp.domain.user;
 
+import com.fashionapp.domain.consent.ConsentType;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -72,9 +73,13 @@ public class User {
     @Column(name = "age_confirmed_at")
     private LocalDateTime ageConfirmedAt;
 
-    // 가상 피팅 사진 전송(Hugging Face 공개 서비스) 동의 시각. null이면 미동의 — 피팅 API가 403으로 막는다
+    // 가상 피팅 사진 전송 동의 시각. null이면 미동의 — 피팅 API가 403으로 막는다
     @Column(name = "vton_consent_at")
     private LocalDateTime vtonConsentAt;
+
+    // FR-37: 동의한 안내문 버전. 현재 버전(ConsentType.VTON)과 같을 때만 동의로 본다. null = FR-37 이전(Hugging Face) 동의
+    @Column(name = "vton_consent_version", length = 30)
+    private String vtonConsentVersion;
 
     // FR-29: Korean day a long-unworn piece was last put first in a closet recommendation. null = never
     @Column(name = "last_revived_on")
@@ -123,16 +128,25 @@ public class User {
         return ageConfirmedAt != null;
     }
 
-    public void grantVtonConsent(LocalDateTime at) {
+    /** Agreement to the current notice. A new agreement after a version change gets a new time. */
+    public void grantVtonConsent(LocalDateTime at, String version) {
         this.vtonConsentAt = at;
+        this.vtonConsentVersion = version;
     }
 
     public void revokeVtonConsent() {
         this.vtonConsentAt = null;
+        this.vtonConsentVersion = null;
     }
 
+    /** FR-37: agreed to the current transfer notice (Google Gemini API). Older agreements do not count. */
     public boolean hasVtonConsent() {
-        return vtonConsentAt != null;
+        return vtonConsentAt != null && ConsentType.VTON.currentVersion().equals(vtonConsentVersion);
+    }
+
+    /** Consent time shown to clients: only for an agreement to the current notice. */
+    public LocalDateTime getCurrentVtonConsentAt() {
+        return hasVtonConsent() ? vtonConsentAt : null;
     }
 
     public boolean isLocal() {

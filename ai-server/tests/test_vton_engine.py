@@ -200,6 +200,20 @@ def test_prompt_keeps_person_and_garment_details() -> None:
         assert words in vton_gemini.TRYON_PROMPT
 
 
+def test_prompt_excludes_app_screen_elements_from_garment_screenshots() -> None:
+    """FR-37: shopping app screenshots must not leak hearts, numbers or buttons into the result."""
+    prompt = vton_gemini.TRYON_PROMPT
+    assert "use only the garment itself" in prompt
+    assert "Do not put any app screen elements" in prompt
+    for element in ("text", "prices", "icons", "buttons", "screen borders"):
+        assert element in prompt
+
+
+def test_prompt_keeps_framing_and_aspect_ratio_of_the_person_photo() -> None:
+    """FR-37: one photo with the same framing and aspect ratio as the first image."""
+    assert "a single photo with the same framing and aspect ratio as the first image" in vton_gemini.TRYON_PROMPT
+
+
 @pytest.mark.parametrize(("model", "size"), [
     ("gemini-2.5-flash-image", None),
     ("gemini-3.1-flash-image", "512"),

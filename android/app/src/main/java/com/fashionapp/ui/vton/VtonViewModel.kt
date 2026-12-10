@@ -5,9 +5,11 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fashionapp.data.api.httpStatus
 import com.fashionapp.data.image.VtonUploadParts
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.VtonRepository
+import com.fashionapp.ui.fitting.FittingCopy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,13 +64,17 @@ class VtonViewModel @Inject constructor(
                 vtonRepository.tryOn(personPart, garmentPart, descBody)
             }.onSuccess { repoResult ->
                 repoResult.onSuccess { _result.value = it }
-                    .onFailure { _errorMessage.value = it.message }
+                    .onFailure { _errorMessage.value = messageOf(it) }
             }.onFailure {
-                _errorMessage.value = it.message
+                _errorMessage.value = messageOf(it)
             }
             _isProcessing.value = false
         }
     }
 
     fun clearError() { _errorMessage.value = null }
+
+    // FR-37: weekly limit (429 VTON_WEEKLY_LIMIT) gets its own message
+    private fun messageOf(e: Throwable): String? =
+        if (e.httpStatus == 429) FittingCopy.MSG_WEEKLY_LIMIT else e.message
 }

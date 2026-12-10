@@ -60,6 +60,8 @@ class AiCallTransactionIntegrationTest extends IntegrationTest {
         user = userRepository.save(User.builder().ageConfirmedAt(java.time.LocalDateTime.now())
                 .nickname("트랜잭션테스트")
                 .vtonConsentAt(java.time.LocalDateTime.now())
+                // FR-37: only an agreement to the current notice (Google Gemini API) counts
+                .vtonConsentVersion(com.fashionapp.domain.consent.ConsentType.VTON.currentVersion())
                 .provider(User.AuthProvider.google)
                 .providerId("tx-test-" + UUID.randomUUID())
                 .build());

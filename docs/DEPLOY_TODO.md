@@ -40,6 +40,8 @@
 - [ ] `docker-compose.prod.yml`을 새 서버 기준으로 점검(메모리 설정은 t3.small 기준이었음), `backend/.env`를 서버에서 직접 작성(git에 올리지 않기).
 - [ ] 백엔드 환경변수: `SPRING_PROFILES_ACTIVE=prod`와 `PUBLIC_BASE_URL`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `STORAGE_TYPE`. prod 프로필은 이 값들이 비었거나 `localhost`/`http`면 **기동을 중단**하고 빠진 변수를 알려 줍니다(`backend/.env.example` 참고).
 
+- [ ] 가상 피팅(FR-37): `ai-server/.env`에 `VTON_ENGINE=gemini`·`GEMINI_API_KEY`(유료 키)를 넣고, **`backend/.env`에도 같은 `VTON_ENGINE`·`VTON_GEMINI_MODEL`** 을 넣으세요(키는 넣지 않음). 백엔드는 이 값을 결과 재사용 키에만 쓰며, 다르면 엔진을 바꾼 뒤 옛 엔진 결과를 다시 돌려줄 수 있습니다. 주간 한도는 `WEARON_VTON_WEEKLY_LIMIT`(기본 3). 앱·처리방침은 전송처를 Google(Gemini API, 미국)로 안내하므로 운영에서 `VTON_ENGINE`을 비워 두면(IDM-VTON) 안내와 실제가 달라집니다 (`docs/adr/0031-vton-launch-limits-reuse-consent.md`).
+
 ### 2) 이미지 저장소 (COS)
 - [ ] 버킷 생성(비공개). 앱은 presigned URL로 읽으므로 공개 읽기를 열지 않기.
 - [ ] `STORAGE_TYPE=s3`, `S3_ENDPOINT=https://cos.<region>.myqcloud.com`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PATH_STYLE`(COS는 보통 `false`, 호환 문제가 있으면 `true`로 시도). 코드는 `S3CompatibleStorage`가 이미 처리합니다.

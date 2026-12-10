@@ -50,7 +50,7 @@ public class UserResponse {
                 .preferredStyle(user.getPreferredStyleNames().stream().findFirst().orElse(null))
                 .preferredStyles(user.getPreferredStyleNames())
                 .ageConfirmedAt(user.getAgeConfirmedAt())
-                .vtonConsentAt(user.getVtonConsentAt())
+                .vtonConsentAt(user.getCurrentVtonConsentAt())
                 .commuteOutAt(format(user.getCommuteOutAt()))
                 .commuteBackAt(format(user.getCommuteBackAt()))
                 .travelMode(user.getTravelMode() != null ? user.getTravelMode().name() : null)

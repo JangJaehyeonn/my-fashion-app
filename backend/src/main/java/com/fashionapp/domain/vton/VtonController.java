@@ -6,6 +6,7 @@ import com.fashionapp.global.jwt.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -29,4 +30,12 @@ public class VtonController {
         return ResponseEntity.ok(ApiResponse.success(
                 vtonService.tryOn(userPrincipal.getId(), personImage, garmentImage, garmentDesc)
         ));
-    }}
+    }
+
+    // FR-37: '이번 주 남은 피팅 N회' before the first fitting of the session
+    @GetMapping("/quota")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<VtonQuotaResponse>> quota(@CurrentUser UserPrincipal userPrincipal) {
+        return ResponseEntity.ok(ApiResponse.success(vtonService.quota(userPrincipal.getId())));
+    }
+}

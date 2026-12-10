@@ -35,6 +35,22 @@ public class ConsentService {
     }
 
     /**
+     * Like {@link #ensureAgreed}, but an active row for an older version of the notice is revoked and a new row with
+     * the current version is added (FR-37: the virtual fitting transfer notice changed from Hugging Face to Google).
+     */
+    @Transactional
+    public void ensureAgreedToCurrentVersion(UUID userId, ConsentType type, LocalDateTime agreedAt) {
+        List<ConsentRecord> active = consentRecordRepository.findByUserIdAndConsentTypeAndRevokedAtIsNull(userId, type);
+        if (active.stream().anyMatch(record -> type.currentVersion().equals(record.getVersion()))) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now(clock);
+        active.forEach(record -> record.revoke(now));
+        LocalDateTime at = agreedAt != null ? agreedAt : now;
+        consentRecordRepository.save(ConsentRecord.agreed(userId, type, type.currentVersion(), at));
+    }
+
+    /**
      * Records the three required agreements (terms, privacy, 14 or older). Idempotent per type.
      *
      * @param ageConfirmedAt users.age_confirmed_at, kept as the agreed time of the age row

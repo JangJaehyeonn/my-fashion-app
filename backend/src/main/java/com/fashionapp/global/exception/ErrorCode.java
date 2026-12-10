@@ -44,6 +44,8 @@ public enum ErrorCode {
     TERMS_AGREEMENT_REQUIRED(HttpStatus.BAD_REQUEST, "이용약관과 개인정보처리방침에 동의해 주세요."),
     AGE_CONFIRMATION_REQUIRED(HttpStatus.FORBIDDEN, "만 14세 이상인지 확인이 필요해요."),
     VTON_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "가상 피팅을 쓰려면 사진 전송에 동의해 주세요."),
+    // FR-37 사용자당 한 주(월요일 0시~일요일, 한국 시간)에 성공한 가상 피팅 횟수 한도
+    VTON_WEEKLY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "이번 주 가상 피팅을 다 썼어요. 다음 주 월요일에 다시 쓸 수 있어요."),
 
     DIAGNOSIS_NOT_FOUND(HttpStatus.NOT_FOUND, "진단 기록을 찾을 수 없습니다."),
     CLOTHES_NOT_FOUND(HttpStatus.NOT_FOUND, "옷을 찾을 수 없습니다."),
