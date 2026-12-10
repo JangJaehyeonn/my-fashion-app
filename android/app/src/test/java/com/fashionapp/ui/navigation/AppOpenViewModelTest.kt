@@ -116,6 +116,14 @@ internal class FakeEventApi : EventApi {
         shared += body
         return ApiResponse(true, null, null)
     }
+
+    val shareCards = mutableListOf<com.fashionapp.data.model.ShareCardCreatedRequest>()
+
+    override suspend fun shareCardCreated(body: com.fashionapp.data.model.ShareCardCreatedRequest): ApiResponse<Unit> {
+        if (fail) throw RuntimeException("network")
+        shareCards += body
+        return ApiResponse(true, null, null)
+    }
 }
 
 internal class FakeAppOpenStore : AppOpenStore {

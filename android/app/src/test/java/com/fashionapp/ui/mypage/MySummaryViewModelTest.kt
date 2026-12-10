@@ -169,6 +169,7 @@ private class FakeMyWearApi : WearApi {
     }
 
     override suspend fun record(request: WearRecordRequest): ApiResponse<WearRecordResult> = error("unused")
+    override suspend fun getWeek(date: String): ApiResponse<com.fashionapp.data.model.WearWeek> = error("unused")
 }
 
 private class FakeMyPurchaseApi : PurchaseCheckApi {

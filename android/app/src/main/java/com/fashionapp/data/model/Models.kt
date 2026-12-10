@@ -319,6 +319,31 @@ enum class PurchaseVerdict(val label: String) {
     BUY("사요"), THINK("고민해보세요"), SIMILAR("비슷한 게 있어요")
 }
 
+// FR-43: GET /api/wears/week?date=YYYY-MM-DD. days has 7 entries (Monday first, empty list = no record).
+data class WearWeek(
+    val start: String,
+    val end: String,
+    val recordedDays: Int,
+    val distinctClothesCount: Int,
+    val days: List<WearWeekDay> = emptyList()
+)
+
+data class WearWeekDay(
+    val date: String,
+    val clothes: List<WearWeekPiece> = emptyList()
+)
+
+data class WearWeekPiece(
+    val id: String,
+    val name: String?,
+    val category: ClothesCategory?,
+    val imageUrl: String?
+)
+
+// FR-43: POST /api/events/share-card body. kind WEEK|SITUATION, ratio FEED|STORY, recordedDays (week card only).
+// Never a nickname, location, weather, clothes names or photo paths.
+data class ShareCardCreatedRequest(val kind: String, val ratio: String, val recordedDays: Int?)
+
 // FR-33: POST /api/events/result-shared body. Only the verdict and +N, never names, prices or photos.
 data class ResultSharedRequest(val verdict: String?, val plus: Int) {
     companion object {
