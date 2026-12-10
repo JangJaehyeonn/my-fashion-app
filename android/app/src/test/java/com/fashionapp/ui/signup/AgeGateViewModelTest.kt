@@ -10,6 +10,7 @@ import com.fashionapp.ui.navigation.FakeAppOpenStore
 import com.fashionapp.ui.navigation.FakeEventApi
 import com.fashionapp.ui.navigation.MainViewModel
 import com.fashionapp.ui.navigation.NavEvent
+import com.fashionapp.ui.navigation.fakeUserSessionReset
 import com.fashionapp.ui.onboarding.fakeOnboardingGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,11 +34,15 @@ class AgeGateViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val api = FakeAuthApi()
-    private val vm by lazy { MainViewModel(
-        AuthRepository(api, FakeTokenStore()),
-        AppOpenReporter(FakeEventApi(), FakeAppOpenStore(), java.time.Clock.systemUTC()),
-        fakeOnboardingGate()
-    ) }
+    private val vm by lazy {
+        val gate = fakeOnboardingGate()
+        MainViewModel(
+            AuthRepository(api, FakeTokenStore()),
+            AppOpenReporter(FakeEventApi(), FakeAppOpenStore(), java.time.Clock.systemUTC()),
+            gate,
+            fakeUserSessionReset(gate)
+        )
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)

@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -68,6 +69,18 @@ object Route {
     fun purchaseCheck(source: PurchaseSource) = "purchase_check/${source.name}"
 
     fun vton(garmentDesc: String) = "vton/${Uri.encode(garmentDesc)}"
+}
+
+/**
+ * FR-19 (#114): goes to the login screen and drops everything the previous user left in the navigation.
+ * popUpTo(0) clears the visible back stack, but the tab stacks saved by tab switches
+ * (popUpTo(HOME) { saveState = true }) survive it, and restoreState = true would bring back the previous
+ * user's tab ViewModels (e.g. their closet) after the next login. clearBackStack removes each saved stack
+ * and clears its ViewModels, so every tab is created fresh and loads from the server.
+ */
+fun NavController.resetToLogin() {
+    navigate(Route.LOGIN) { popUpTo(0) { inclusive = true } }
+    graph.forEach { destination -> clearBackStack(destination.id) }
 }
 
 @Composable
@@ -241,11 +254,10 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                 }
                 composable(Route.MYPAGE) {
                     MyPageScreen(
+                        // Logout and account deletion
                         onLogout = {
-                            mainViewModel.resetAgeCheck()
-                            navController.navigate(Route.LOGIN) {
-                                popUpTo(0) { inclusive = true }
-                            }
+                            mainViewModel.endSession()
+                            navController.resetToLogin()
                         },
                         onEditBodyProfile = { navController.navigate(Route.BODY_PROFILE) },
                         onChangePassword = { navController.navigate(Route.CHANGE_PASSWORD) },
@@ -282,9 +294,7 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                     NavEvent.ToMain -> navController.navigate(Route.HOME) {
                         popUpTo(0) { inclusive = true }
                     }
-                    NavEvent.ToLogin -> navController.navigate(Route.LOGIN) {
-                        popUpTo(0) { inclusive = true }
-                    }
+                    NavEvent.ToLogin -> navController.resetToLogin()
                     NavEvent.ToAgeGate -> navController.navigate(Route.AGE_GATE) {
                         popUpTo(0) { inclusive = true }
                     }

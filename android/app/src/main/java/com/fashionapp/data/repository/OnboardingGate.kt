@@ -41,6 +41,11 @@ class OnboardingGate @Inject constructor(
         return authRepository.getMyProfile().getOrNull()?.id.also { currentUserId = it }
     }
 
+    /** Session end: forgets the previous user so "나중에 하기" can never be saved for them (see [UserSessionReset]). */
+    fun clear() {
+        currentUserId = null
+    }
+
     private fun today(): String = LocalDate.now(clock).toString()
 
     companion object {

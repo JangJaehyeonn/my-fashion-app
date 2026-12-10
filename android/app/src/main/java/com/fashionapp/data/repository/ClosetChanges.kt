@@ -27,4 +27,9 @@ class ClosetChanges @Inject constructor() {
         if (clothesId != null) _boughtIds.update { it + clothesId }
         notifyChanged()
     }
+
+    /** Session end: forgets the previous user's NEW badges (see [UserSessionReset]). */
+    fun clear() {
+        _boughtIds.value = emptySet()
+    }
 }

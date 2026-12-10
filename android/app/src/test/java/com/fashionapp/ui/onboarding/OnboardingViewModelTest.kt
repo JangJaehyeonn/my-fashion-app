@@ -19,6 +19,7 @@ import com.fashionapp.ui.navigation.FakeEventApi
 import com.fashionapp.ui.navigation.MainViewModel
 import com.fashionapp.ui.navigation.MutableClock
 import com.fashionapp.ui.navigation.NavEvent
+import com.fashionapp.ui.navigation.fakeUserSessionReset
 import com.fashionapp.ui.purchase.FakeCompressor
 import com.fashionapp.ui.signup.FakeAuthApi
 import com.fashionapp.ui.signup.FakeTokenStore
@@ -64,7 +65,8 @@ class OnboardingViewModelTest {
     private fun mainViewModel() = MainViewModel(
         AuthRepository(FakeAuthApi(), FakeTokenStore()),
         AppOpenReporter(FakeEventApi(), FakeAppOpenStore(), clock),
-        gate
+        gate,
+        fakeUserSessionReset(gate)
     )
 
     private fun TestScope.navEvents(vm: MainViewModel): List<NavEvent> {
