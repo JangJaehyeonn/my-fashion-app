@@ -667,3 +667,20 @@ acceptance = [
   "네 모서리가 투명한 이미지는 투명으로, 불투명한 이미지는 불투명으로 판단한다 (단위 테스트)",
   "그림의 contentDescription이 '코디: 옷 이름 · 옷 이름 …'이고 새 옷이 있으면 '새 옷 {이름} 포함'이 들어간다 (단위 테스트)",
 ]
+
+[[requirement]]
+id = "FR-41"
+title = "파스텔 색 테마: 밝은 바탕 + 포인트 그라데이션"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "사용자가 고른 파스텔 색감(보라→분홍→연두)으로 앱 테마를 바꾼다. docs/design/ui-spec.md '파스텔 색 테마 (FR-41)' 표대로 ui/theme/Theme.kt의 WearonColors 값을 바꾸고 Primary·TintLavender·TintPink·HeroGradient·ButtonGradient를 추가한다. 화면마다 색을 하드코딩하지 말고 토큰을 쓴다(이미 하드코딩된 #1A1A1A·#7A5420 등도 토큰으로 바꾼다). 그라데이션은 로그인 화면 위쪽, +N 코디 블록, 채운 주요 버튼에만 쓴다. 옷 사진·코디 그림 바탕은 채도 낮은 #F7F4F8로 옷 색이 바뀌어 보이지 않게 한다. 연한 파스텔 위 글자는 진한 자주(#2A1B33), 흰 글자는 진한 보라→자홍 버튼 위에만 쓴다. 모서리는 카드 16dp, 버튼·칩·배지는 알약 모양. 로그인 화면은 위쪽 그라데이션 영역(로고·한 줄 소개·장점 칩 3개) + 아래 흰 시트(기존 로그인 요소)로 바꾼다. 기능·문구·서버는 바꾸지 않는다."
+depends = ["FR-38", "FR-18"]
+acceptance = [
+  "WearonColors 값이 ui-spec 표와 같고 Primary·TintLavender·TintPink·HeroGradient·ButtonGradient가 있다",
+  "글자-바탕 색 쌍(Ink on Ivory·White·Beige·TintLavender·TintPink·HeroGradient 세 색, SubText on Ivory·White·Beige·TintLavender·TintPink, Accent on White·TintLavender, White on Primary·ButtonGradient 양 끝)의 WCAG 대비가 모두 4.5:1 이상이다 (단위 테스트로 계산). SubText는 HeroGradient 위에 쓰지 않는다",
+  "화면 코드(ui/ 아래, theme 제외)에 Color(0xFF…) 하드코딩이 남아 있지 않다 (단위 테스트 또는 정적 검사)",
+  "로그인 화면 위쪽에 그라데이션 영역과 장점 칩 3개, 아래 흰 시트에 기존 로그인 요소가 보인다",
+  "+N 코디 블록과 '살래요' 등 채운 주요 버튼에 그라데이션이 적용되고, 옷 사진 바탕은 #F7F4F8이다",
+]
