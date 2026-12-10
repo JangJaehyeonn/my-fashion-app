@@ -59,7 +59,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Dehaze
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Umbrella
 import androidx.compose.material.icons.filled.WbCloudy
 import androidx.compose.material.icons.filled.WbSunny
@@ -92,8 +94,10 @@ private val HOME_SITUATIONS = listOf(
 fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     wearViewModel: HomeWearViewModel = hiltViewModel(),
+    shareViewModel: OutfitShareViewModel = hiltViewModel(),
     onGoToCloset: () -> Unit = {}
 ) {
+    val shareState by shareViewModel.state.collectAsState()
     val weekCard by wearViewModel.weekCard.collectAsState()
     val weekFailed by wearViewModel.weekFailed.collectAsState()
     val wearMessage by wearViewModel.message.collectAsState()
@@ -173,6 +177,15 @@ fun HomeScreen(
         }
     }
 
+    // FR-43: "N일 더 기록하면" guide or a share failure
+    LaunchedEffect(shareState.message) {
+        shareState.message?.let {
+            snackbarHostState.showSnackbar(it)
+            shareViewModel.clearMessage()
+        }
+    }
+    shareState.sheet?.let { OutfitShareSheet(sheet = it, viewModel = shareViewModel) }
+
     Scaffold(
         containerColor = WearonColors.Ivory,
         // 바깥 AppNavigation Scaffold가 이미 시스템 바 인셋을 적용하므로 중복 적용 방지
@@ -231,14 +244,20 @@ fun HomeScreen(
                     closet = closet,
                     viewModel = viewModel,
                     wearViewModel = wearViewModel,
-                    onRegister = onRegister
+                    onRegister = onRegister,
+                    onShareLook = shareViewModel::openSituation
                 )
             }
 
             val card = weekCard
             if (card != null) {
                 Spacer(Modifier.height(28.dp))
-                WeekWearCardView(card = card, modifier = Modifier.padding(horizontal = 20.dp))
+                WeekWearCardView(
+                    card = card,
+                    sharing = shareState.loadingWeek,
+                    onShare = shareViewModel::openWeek,
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
             } else if (weekFailed) {
                 // FR-39: a failed load is not "no wears"
                 Spacer(Modifier.height(28.dp))
@@ -258,7 +277,8 @@ private fun RecommendSection(
     closet: HomeCloset,
     viewModel: HomeViewModel,
     wearViewModel: HomeWearViewModel,
-    onRegister: () -> Unit
+    onRegister: () -> Unit,
+    onShareLook: (LookCard, Situation) -> Unit
 ) {
     val recordedLooks by wearViewModel.recorded.collectAsState()
     val savingLooks by wearViewModel.saving.collectAsState()
@@ -333,7 +353,8 @@ private fun RecommendSection(
                     wearStateOf = wearStateOf,
                     laundryStateOf = laundryStateOf,
                     onWorn = wearViewModel::recordWorn,
-                    onLaundry = wearViewModel::putInLaundry
+                    onLaundry = wearViewModel::putInLaundry,
+                    onShare = { look -> onShareLook(look, selectedSituation) }
                 )
             }
     }
@@ -500,7 +521,8 @@ private fun LookPager(
     wearStateOf: (LookCard) -> WearButtonState,
     laundryStateOf: (LookCard) -> LaundryButtonState,
     onWorn: (LookCard) -> Unit,
-    onLaundry: (LookCard) -> Unit
+    onLaundry: (LookCard) -> Unit,
+    onShare: (LookCard) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { looks.size })
     // 추천이 새로 오면 첫 장부터 다시 보여줌
@@ -528,7 +550,7 @@ private fun LookPager(
             verticalAlignment = Alignment.Top
         ) { page ->
             Column {
-                LookCardView(index = page, look = looks[page])
+                LookCardView(index = page, look = looks[page], onShare = { onShare(looks[page]) })
                 Spacer(Modifier.height(10.dp))
                 WornTodayButton(state = wearStateOf(looks[page]), onClick = { onWorn(looks[page]) })
                 LaundryButton(state = laundryStateOf(looks[page]), onClick = { onLaundry(looks[page]) })
@@ -541,7 +563,7 @@ private fun LookPager(
 }
 
 @Composable
-private fun LookCardView(index: Int, look: LookCard) {
+private fun LookCardView(index: Int, look: LookCard, onShare: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -571,6 +593,8 @@ private fun LookCardView(index: Int, look: LookCard) {
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
+            // FR-43 situation card
+            ShareIconButton(description = "이 코디 공유", onClick = onShare)
         }
         Spacer(Modifier.height(12.dp))
         // FR-40: one flat-lay collage of the whole look + name chips (FR-29 revived piece marked on its chip)
@@ -642,13 +666,13 @@ private fun LaundryButton(state: LaundryButtonState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun WeekWearCardView(card: WeekWearCard, modifier: Modifier = Modifier) {
+private fun WeekWearCardView(card: WeekWearCard, sharing: Boolean, onShare: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(WearonShapes.Card)
             .border(1.dp, WearonColors.Line, WearonShapes.Card)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(card.weekText, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
@@ -663,7 +687,23 @@ private fun WeekWearCardView(card: WeekWearCard, modifier: Modifier = Modifier) 
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+        } ?: Spacer(Modifier.weight(1f))
+        // FR-43 weekly card
+        if (sharing) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
+            }
+        } else {
+            ShareIconButton(description = "이번 주 코디 공유", onClick = onShare)
         }
+    }
+}
+
+/** FR-43 share icon: 44dp touch area with a content description. */
+@Composable
+private fun ShareIconButton(description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+        Icon(Icons.Filled.Share, contentDescription = description, tint = WearonColors.Ink, modifier = Modifier.size(20.dp))
     }
 }
 

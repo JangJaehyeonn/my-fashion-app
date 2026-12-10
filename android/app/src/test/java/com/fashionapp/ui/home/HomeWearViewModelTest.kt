@@ -305,4 +305,6 @@ private class FakeHomeWearApi : WearApi {
         if (failRecord) throw RuntimeException("network")
         return ApiResponse(true, WearRecordResult(date = "2026-11-23", recorded = request.clothesIds.size), null)
     }
+
+    override suspend fun getWeek(date: String): ApiResponse<com.fashionapp.data.model.WearWeek> = error("unused")
 }

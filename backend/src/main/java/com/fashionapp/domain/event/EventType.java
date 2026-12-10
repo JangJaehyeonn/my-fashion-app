@@ -14,5 +14,7 @@ public enum EventType {
     SAMPLE_CLOSET_ADDED,
     SAMPLE_CLOSET_REMOVED,
     // FR-33 the app opened the share sheet for a purchase check result card (props: verdict, plus only)
-    RESULT_SHARED
+    RESULT_SHARED,
+    // FR-43 the app made an outfit share card (props: kind, ratio, recordedDays only)
+    SHARE_CARD_CREATED
 }
