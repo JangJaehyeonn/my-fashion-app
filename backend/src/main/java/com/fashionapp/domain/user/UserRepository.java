@@ -19,6 +19,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByLoginId(String loginId);
 
+    /** FR-38: the local account a verified email is linked to (email is stored lower-case). */
+    @Query("SELECT u FROM User u WHERE u.provider = com.fashionapp.domain.user.User.AuthProvider.local "
+            + "AND u.emailVerifiedAt IS NOT NULL AND lower(u.email) = lower(:email)")
+    Optional<User> findLocalByVerifiedEmail(@Param("email") String email);
+
     /** FR-32: locks the user row for the rest of the transaction so per-user one-time work runs once at a time. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM User u WHERE u.id = :userId")

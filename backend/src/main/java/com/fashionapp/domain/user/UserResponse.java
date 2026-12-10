@@ -21,6 +21,8 @@ public class UserResponse {
     private String provider;
     // 아이디·비밀번호 가입 사용자만 값이 있음
     private String loginId;
+    // FR-38: 아이디 가입자가 이메일을 인증한 시각 (null = 미등록 → 앱이 등록 안내)
+    private LocalDateTime emailVerifiedAt;
     private Integer height;
     private Integer weight;
     private String bodyType;
@@ -44,6 +46,7 @@ public class UserResponse {
                 .profileImageUrl(user.getProfileImageUrl())
                 .provider(user.getProvider().name())
                 .loginId(user.getLoginId())
+                .emailVerifiedAt(user.getEmailVerifiedAt())
                 .height(user.getHeight())
                 .weight(user.getWeight())
                 .bodyType(user.getBodyType() != null ? user.getBodyType().name() : null)

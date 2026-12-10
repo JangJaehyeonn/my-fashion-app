@@ -32,8 +32,17 @@ public class UserSchemaPatch implements ApplicationRunner {
 
     private final JdbcTemplate jdbcTemplate;
 
+    // FR-38: a verified email belongs to one local account only (case-insensitive). Same as db/phase19_user_email.sql
+    static final String VERIFIED_EMAIL_INDEX = "create unique index if not exists uk_users_local_verified_email "
+            + "on users (lower(email)) where provider = 'local' and email_verified_at is not null";
+
     @Override
     public void run(ApplicationArguments args) {
+        patchProviderConstraint();
+        jdbcTemplate.execute(VERIFIED_EMAIL_INDEX);
+    }
+
+    private void patchProviderConstraint() {
         List<String> definitions = jdbcTemplate.queryForList(
                 "select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'users'::regclass and conname = ?",
                 String.class, CONSTRAINT);

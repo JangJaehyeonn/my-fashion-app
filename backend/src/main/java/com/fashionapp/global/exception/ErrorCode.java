@@ -30,6 +30,18 @@ public enum ErrorCode {
     PASSWORD_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 바꿀 수 없어요."),
     LOGIN_LOCKED(HttpStatus.TOO_MANY_REQUESTS, "로그인에 여러 번 실패해 잠시 잠겼어요. 5분 후 다시 시도해 주세요."),
 
+    // FR-38 이메일 인증·아이디 찾기·비밀번호 재설정
+    MAIL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 메일을 보낼 수 없어요"),
+    INVALID_EMAIL(HttpStatus.BAD_REQUEST, "이메일 주소를 확인해 주세요."),
+    EMAIL_ALREADY_LINKED(HttpStatus.CONFLICT, "이미 다른 아이디에 연결된 이메일이에요."),
+    EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "이메일 인증을 먼저 해 주세요."),
+    EMAIL_NOT_SUPPORTED(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 이메일을 등록할 수 없어요."),
+    INVALID_EMAIL_CODE(HttpStatus.BAD_REQUEST, "인증번호가 맞지 않아요."),
+    // 10분이 지났거나, 5번 틀렸거나, 보낸 적이 없을 때 — 모두 다시 받아야 한다
+    EMAIL_CODE_EXPIRED(HttpStatus.BAD_REQUEST, "인증번호를 더 쓸 수 없어요. 인증번호를 다시 받아 주세요."),
+    EMAIL_SEND_TOO_SOON(HttpStatus.TOO_MANY_REQUESTS, "메일은 1분에 한 번 보낼 수 있어요. 잠시 후 다시 시도해 주세요."),
+    EMAIL_SEND_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "오늘은 메일을 더 보낼 수 없어요. 내일 다시 시도해 주세요."),
+
     INVALID_IMAGE_FORMAT(HttpStatus.BAD_REQUEST, "이미지 파일만 업로드할 수 있습니다."),
     IMAGE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "이미지 업로드에 실패했습니다."),
     AI_SERVER_ERROR(HttpStatus.SERVICE_UNAVAILABLE, "AI 서버와 통신에 실패했습니다."),

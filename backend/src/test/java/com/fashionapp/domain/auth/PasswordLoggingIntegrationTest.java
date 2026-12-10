@@ -41,7 +41,8 @@ class PasswordLoggingIntegrationTest extends LocalAuthTestSupport {
 
         String hash = userRepository.findByLoginId(loginId).orElseThrow().getPasswordHash();
         String logs = output.getAll();
-        assertThat(logs).contains("local login failed loginId=" + loginId); // 로그 캡처가 실제로 동작하는지
+        assertThat(logs).contains("local login failed"); // 로그 캡처가 실제로 동작하는지
+        assertThat(logs).doesNotContain(loginId);         // FR-38: 아이디도 로그에 남기지 않는다
         assertThat(logs)
                 .doesNotContain(SIGNUP_PASSWORD)
                 .doesNotContain(WRONG_PASSWORD)

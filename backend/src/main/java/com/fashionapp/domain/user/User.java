@@ -29,8 +29,13 @@ public class User {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    // OAuth: 공급자가 준 이메일(검증 없이 그대로). LOCAL(FR-38): 인증번호로 확인한 이메일(소문자), 없으면 null
     @Column(nullable = true)
     private String email;
+
+    // FR-38: 아이디 가입자가 이메일을 인증한 시각. null = 미인증(OAuth 사용자는 늘 null)
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
 
     private String nickname;
 
@@ -141,6 +146,19 @@ public class User {
 
     public void changePasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    /** FR-38: links a code-verified email (already normalized) to this local account. */
+    public void linkVerifiedEmail(String normalizedEmail, LocalDateTime at) {
+        if (!isLocal()) {
+            throw new IllegalStateException("only local accounts link a verified email");
+        }
+        this.email = normalizedEmail;
+        this.emailVerifiedAt = at;
+    }
+
+    public boolean hasVerifiedEmail() {
+        return isLocal() && email != null && emailVerifiedAt != null;
     }
 
     /** FR-28: replaces the commute profile as a whole (null clears a value). */

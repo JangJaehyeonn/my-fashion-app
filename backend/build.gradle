@@ -27,6 +27,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    // FR-38: 인증번호·아이디 찾기 메일 (SMTP). ADR 0031
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'com.github.ben-manes.caffeine:caffeine:3.1.8'
     implementation 'org.postgresql:postgresql'
     implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
