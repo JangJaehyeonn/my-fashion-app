@@ -190,7 +190,7 @@ class AccountEmailIntegrationTest extends LocalAuthTestSupport {
 
         String missing = findId(newEmail()).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(missing).isEqualTo(found);
-        assertThat(JsonPath.<String>read(missing, "$.data.message")).isEqualTo("입력한 정보가 맞으면 메일을 보냈어요");
+        findId(newEmail()).andExpect(jsonPath("$.data.message").value("입력한 정보가 맞으면 메일을 보냈어요"));
         verify(mailSender, after(500).never()).send(any(SimpleMailMessage.class));
     }
 
@@ -238,6 +238,7 @@ class AccountEmailIntegrationTest extends LocalAuthTestSupport {
 
         String matched = sendResetCode(loginId, email).andReturn().getResponse().getContentAsString();
         awaitMail();
+        pretendMinutePassed(email);
         org.mockito.Mockito.clearInvocations(mailSender);
 
         String wrongEmail = sendResetCode(loginId, otherEmail).andExpect(status().isOk())
@@ -324,6 +325,7 @@ class AccountEmailIntegrationTest extends LocalAuthTestSupport {
         signupWithEmail(loginId, email, token).andExpect(status().isOk());
         findId(email);
         awaitMail();
+        pretendMinutePassed(email);
         org.mockito.Mockito.clearInvocations(mailSender);
         String resetCode = sendResetCodeAndRead(loginId, email);
         reset(loginId, email, "999999".equals(resetCode) ? "000000" : "999999", "brandnew99");
@@ -377,6 +379,7 @@ class AccountEmailIntegrationTest extends LocalAuthTestSupport {
         sendSignupCode(email).andExpect(status().isOk());
         String code = readCode(awaitMail());
         org.mockito.Mockito.clearInvocations(mailSender);
+        pretendMinutePassed(email);
         return code;
     }
 
@@ -384,7 +387,13 @@ class AccountEmailIntegrationTest extends LocalAuthTestSupport {
         sendResetCode(loginId, email).andExpect(status().isOk());
         String code = readCode(awaitMail());
         org.mockito.Mockito.clearInvocations(mailSender);
+        pretendMinutePassed(email);
         return code;
+    }
+
+    /** 같은 이메일 1분 1회 제한은 EmailCodePolicyIntegrationTest가 고정 시계로 확인한다. 여기서는 단계 사이에 1분이 지난 것으로 친다 */
+    private void pretendMinutePassed(String email) {
+        redisTemplate.delete(EmailSendLimiter.lastKey(EmailCodeRules.sha256(email.trim().toLowerCase())));
     }
 
     private SimpleMailMessage awaitMail() {
