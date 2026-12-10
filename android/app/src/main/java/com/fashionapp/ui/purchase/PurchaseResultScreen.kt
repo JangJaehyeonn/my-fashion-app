@@ -416,7 +416,7 @@ fun DoneStep(state: PurchaseCheckState, onClose: () -> Unit) {
             shape = WearonShapes.Card,
             colors = ButtonDefaults.buttonColors(containerColor = WearonColors.Ink, contentColor = WearonColors.White),
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        ) { Text("쇼핑으로 돌아가기", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        ) { Text("비교로 돌아가기", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
     }
 }
 

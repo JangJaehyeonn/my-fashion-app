@@ -138,7 +138,7 @@ class ShoppingViewModel @Inject constructor(
     }
 
     companion object {
-        const val MSG_LOAD_FAILED = "쇼핑 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+        const val MSG_LOAD_FAILED = "비교 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
         const val MSG_SUMMARY_FAILED = "옷장 요약을 불러오지 못했어요"
         const val MSG_HISTORY_FAILED = "최근 판정을 불러오지 못했어요"
         private const val DEFAULT_TITLE = "옷"

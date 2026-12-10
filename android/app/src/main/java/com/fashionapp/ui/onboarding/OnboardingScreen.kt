@@ -123,7 +123,7 @@ fun OnboardingScreen(
             ProgressCard(state)
             Spacer(Modifier.weight(1f))
             if (state.isComplete) {
-                PrimaryButton("쇼핑 탭으로 가기", enabled = true, onClick = onGoShopping)
+                PrimaryButton("비교 탭으로 가기", enabled = true, onClick = onGoShopping)
             } else {
                 PrimaryButton(
                     "갤러리에서 여러 벌 등록",
