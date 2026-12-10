@@ -108,7 +108,7 @@ fun UrlRegisterDialog(
 
                 state.error?.let {
                     Spacer(Modifier.height(10.dp))
-                    Text(it, fontSize = 12.sp, color = Color(0xFFD64545))
+                    Text(it, fontSize = 12.sp, color = WearonColors.Error)
                 }
 
                 state.product?.let { page ->

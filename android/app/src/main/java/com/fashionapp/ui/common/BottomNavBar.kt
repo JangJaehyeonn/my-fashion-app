@@ -72,8 +72,8 @@ fun BottomNavBar(navController: NavController) {
                 icon = { Icon(item.icon, contentDescription = item.label) },
                 label = { Text(item.label, fontSize = 11.sp, fontWeight = FontWeight.Medium) },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = WearonColors.Ink,
-                    selectedTextColor = WearonColors.Ink,
+                    selectedIconColor = WearonColors.Accent,
+                    selectedTextColor = WearonColors.Accent,
                     indicatorColor = Color.Transparent,
                     unselectedIconColor = WearonColors.SubText,
                     unselectedTextColor = WearonColors.SubText

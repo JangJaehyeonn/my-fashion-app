@@ -52,6 +52,8 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.fashionapp.ui.common.createCameraImageUri
+import com.fashionapp.ui.theme.WearonColors
+import com.fashionapp.ui.theme.WearonShapes
 
 private enum class CameraTarget { PERSON, GARMENT }
 
@@ -151,7 +153,7 @@ fun VtonScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (viewModel.garmentDesc.isNotBlank()) {
-                Text("선택한 아이템: ${viewModel.garmentDesc}", fontSize = 14.sp, color = Color.Gray)
+                Text("선택한 아이템: ${viewModel.garmentDesc}", fontSize = 14.sp, color = WearonColors.SubText)
             }
 
             ImagePickerSlot(
@@ -185,7 +187,7 @@ fun VtonScreen(
                 Text(
                     "가상 피팅 생성 중입니다. 최대 1~2분 정도 걸릴 수 있어요.",
                     fontSize = 13.sp,
-                    color = Color.Gray
+                    color = WearonColors.SubText
                 )
             }
 
@@ -217,8 +219,8 @@ fun ImagePickerSlot(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(220.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFFF0F0F0)),
+                .clip(WearonShapes.Image)
+                .background(WearonColors.Beige),
             contentAlignment = Alignment.Center
         ) {
             if (imageUri != null) {
@@ -229,7 +231,7 @@ fun ImagePickerSlot(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Text("사진 없음", color = Color.Gray)
+                Text("사진 없음", color = WearonColors.SubText)
             }
         }
         Spacer(Modifier.height(8.dp))

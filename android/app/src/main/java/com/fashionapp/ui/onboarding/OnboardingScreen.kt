@@ -48,14 +48,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.fashionapp.ui.common.GradientButton
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
 // Same limit as the closet tab gallery picker
 private const val MAX_PICK = 10
 
-// ui-spec "보조 회색 글자"
-private val SubGray = Color(0xFF6B6458)
+private val SubGray = WearonColors.SubText
 
 /** FR-22: first-run onboarding shown while the closet has fewer than 5 pieces. */
 @Composable
@@ -208,16 +208,9 @@ private fun ProgressCard(state: OnboardingState) {
 
 @Composable
 private fun PrimaryButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Button(
+    GradientButton(
         onClick = onClick,
         enabled = enabled,
-        shape = WearonShapes.Card,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = WearonColors.Ink,
-            contentColor = WearonColors.White,
-            disabledContainerColor = WearonColors.Line,
-            disabledContentColor = WearonColors.White
-        ),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
     ) {
         Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold)
