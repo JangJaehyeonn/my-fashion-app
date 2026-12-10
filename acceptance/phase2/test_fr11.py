@@ -4,7 +4,7 @@
 - POST /api/purchase-checks (multipart image, 선택 price) → 200, data:
   {id, verdict, plus, comboCountBefore, comboCountAfter, similar: [{id, name, similarity(0~1), wearCount, lastWornAt, note}],
    outfits: [{clothesIds(옷장 옷 ID만, 새 옷은 빠짐), label}], headline, reasons, gap, expectedWears, costPerWear, ...}
-- 옷장 5벌 미만: 400, 응답 본문 code = "CLOSET_TOO_SMALL" (ApiResponse 오류에 code 필드 추가)
+- 옷장이 코디를 못 만들면: 400, 응답 본문 code = "CLOSET_TOO_SMALL" (ApiResponse 오류에 code 필드 추가). 문턱은 FR-42에서 '5벌 미만'에서 바뀌었고 그 검사는 phase4/test_fr42.py에 있다
 - 유사도는 가짜 AI 임베딩 규칙으로 정한다: 사진 이름의 `probe`가 기준, 옷 이름의 `simNN`이 기준과 유사도 NN/100.
 - 이유 문장·대표 코디는 POST /ai/purchase-check/explain 한 번으로 받는다 (가짜 AI docstring).
 - 코디 수는 FR-09 가정과 같다 (기본색끼리는 모두 어울림). 요약 API GET /api/clothes/summary의 comboCount.
@@ -248,19 +248,6 @@ def test_ai_pick_outside_valid_combos_is_dropped(user, fake_ai, tiny_jpg) -> Non
         picked = frozenset(set(map(str, outfit["clothesIds"])) & closet_ids)
         assert picked in valid, outfit
         assert picked != frozenset(invalid)
-
-
-@pytest.mark.fr("FR-11")
-def test_closet_of_four_is_too_small(user, tiny_jpg) -> None:
-    seed(user.client, tiny_jpg, {
-        "t1": "top_white_shirt.jpg", "b1": "bottom_black_slacks.jpg",
-        "b2": "bottom_navy_pants.jpg", "s1": "shoes_white_sneakers.jpg",
-    })
-    res = check(user.client, tiny_jpg, NEW_TOP)
-    assert res.status_code == 400, res.text
-    body = res.json()
-    assert body["success"] is False
-    assert body["code"] == "CLOSET_TOO_SMALL"
 
 
 @pytest.mark.fr("FR-11")
