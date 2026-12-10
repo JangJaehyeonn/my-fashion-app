@@ -73,6 +73,8 @@ import com.fashionapp.data.model.Situation
 import com.fashionapp.data.model.Weather
 import com.fashionapp.ui.common.ComboHint
 import com.fashionapp.ui.common.LoadFailedNotice
+import com.fashionapp.ui.common.OutfitCollage
+import com.fashionapp.ui.common.OutfitNameChips
 import com.fashionapp.ui.common.SampleClosetButton
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -575,41 +577,11 @@ private fun LookCardView(index: Int, look: LookCard) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        // 아우터 → 상의 → 하의 → 신발 순 2열 그리드 — 아이템 수와 무관하게 사진 비율(4:5)이 일정하도록
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            look.items.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item ->
-                        Column(modifier = Modifier.weight(1f)) {
-                            Box {
-                                AsyncImage(
-                                    model = item.imageUrl,
-                                    contentDescription = item.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(4f / 5f)
-                                        .clip(WearonShapes.Image)
-                                        .background(WearonColors.Beige)
-                                )
-                                // FR-29/FR-30: the long-unworn piece this look brings back
-                                if (item.id == look.revivedClothesId) RevivedBadge(Modifier.align(Alignment.TopStart).padding(6.dp))
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(item.category.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
-                            Text(
-                                item.name ?: item.color ?: "",
-                                fontSize = 12.sp,
-                                color = WearonColors.SubText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
+        // FR-40: one flat-lay collage of the whole look + name chips (FR-29 revived piece marked on its chip)
+        val pieces = remember(look) { look.collagePieces() }
+        OutfitCollage(pieces, Modifier.fillMaxWidth().height(420.dp))
+        Spacer(Modifier.height(10.dp))
+        OutfitNameChips(pieces, revivedKey = look.revivedClothesId)
 
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(WearonColors.Line))
@@ -652,20 +624,6 @@ private fun WornTodayButton(state: WearButtonState, onClick: () -> Unit) {
             WearButtonState.IDLE -> Text("오늘 이거 입었어요", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
-}
-
-@Composable
-private fun RevivedBadge(modifier: Modifier = Modifier) {
-    Text(
-        HomeTexts.REVIVED_BADGE,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-        modifier = modifier
-            .clip(WearonShapes.Image)
-            .background(WearonColors.Accent)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    )
 }
 
 // FR-30 text button under a recorded look: puts its pieces in the laundry basket

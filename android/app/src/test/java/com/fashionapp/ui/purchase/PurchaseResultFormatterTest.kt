@@ -1,10 +1,14 @@
 package com.fashionapp.ui.purchase
 
+import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.PurchaseItem
+import com.fashionapp.data.model.PurchaseOutfit
+import com.fashionapp.ui.common.OutfitCollageText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,5 +61,50 @@ class PurchaseResultFormatterTest {
     fun `combo title keeps the growing wording when plus is one or more`() {
         assertEquals("이 옷을 사면 코디가 늘어나요", PurchaseResultFormatter.format(sampleResult(plus = 1), emptyMap()).comboTitle)
         assertEquals("이 옷을 사면 코디가 늘어나요", PurchaseResultFormatter.format(sampleResult(plus = 3), emptyMap()).comboTitle)
+    }
+
+    private fun closetPiece(id: String, category: ClothesCategory, name: String?, color: String? = null) =
+        Clothes(id, "/api/images/$id.png", category, color, name, createdAt = null)
+
+    @Test
+    fun `combos show at most four representatives for the 2-column grid`() {
+        val outfits = (1..6).map { PurchaseOutfit(listOf("jeans"), "코디 $it") }
+        val ui = PurchaseResultFormatter.format(sampleResult().copy(outfits = outfits), emptyMap())
+        assertEquals(listOf("코디 1", "코디 2", "코디 3", "코디 4"), ui.outfits.map { it.label })
+    }
+
+    @Test
+    fun `combo collage puts the new piece first, marked new, with closet kinds and names`() {
+        val closet = listOf(
+            closetPiece("jeans", ClothesCategory.BOTTOM, "연청 청바지"),
+            closetPiece("boots", ClothesCategory.SHOES, null, color = "검정")
+        ).associateBy { it.id }
+        val photo = byteArrayOf(1, 2, 3)
+        val result = sampleResult().copy(outfits = listOf(PurchaseOutfit(listOf("jeans", "boots"), "출근")))
+
+        val card = PurchaseResultFormatter.format(result, closet, photo).outfits.single()
+
+        val newPiece = card.pieces.first()
+        assertTrue(newPiece.isNew)
+        assertEquals("울 니트", newPiece.name)
+        assertEquals(ClothesCategory.TOP, newPiece.category)
+        assertSame(photo, newPiece.image)
+        assertEquals(listOf("jeans", "boots"), card.pieces.drop(1).map { it.key })
+        assertEquals(listOf(ClothesCategory.BOTTOM, ClothesCategory.SHOES), card.pieces.drop(1).map { it.category })
+        assertTrue(card.pieces.drop(1).none { it.isNew })
+        assertEquals("울 니트 · 연청 청바지 · 검정 신발", card.namesText)
+        assertEquals(
+            "코디: 울 니트 · 연청 청바지 · 검정 신발, 새 옷 울 니트 포함",
+            OutfitCollageText.contentDescription(card.pieces)
+        )
+    }
+
+    @Test
+    fun `closet pieces not loaded yet are placeholders named 내 옷`() {
+        val result = sampleResult().copy(outfits = listOf(PurchaseOutfit(listOf("jeans"), null)))
+        val piece = PurchaseResultFormatter.format(result, emptyMap()).outfits.single().pieces[1]
+        assertEquals(PurchaseResultFormatter.DEFAULT_CLOSET_NAME, piece.name)
+        assertNull(piece.category)
+        assertNull(piece.image)
     }
 }

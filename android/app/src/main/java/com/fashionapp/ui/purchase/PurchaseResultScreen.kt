@@ -3,7 +3,6 @@ package com.fashionapp.ui.purchase
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +53,7 @@ import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.ClothesSeason
 import com.fashionapp.data.repository.CompressedPhoto
+import com.fashionapp.ui.common.OutfitCollage
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
@@ -79,7 +79,7 @@ fun ResultStep(state: PurchaseCheckState, viewModel: PurchaseCheckViewModel) {
             PlusComboBlock(ui)
             ui.verdict?.let { VerdictCard(it, ui.headline, ui.reasons) }
             if (ui.similar.isNotEmpty()) SimilarSection(ui.similar)
-            if (ui.outfits.isNotEmpty()) OutfitSection(state.photo, ui)
+            if (ui.outfits.isNotEmpty()) OutfitSection(ui)
             ui.gap?.let { GapBox(it) }
         }
         DecisionBar(
@@ -227,42 +227,30 @@ private fun SimilarSection(rows: List<SimilarRow>) {
     }
 }
 
+/** FR-40: up to 4 combos in a 2-column grid, each a flat-lay collage with the new piece outlined in brown. */
 @Composable
-private fun OutfitSection(photo: CompressedPhoto?, ui: PurchaseResultUi) {
+private fun OutfitSection(ui: PurchaseResultUi) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("내 옷이랑 만드는 코디", ui.outfitHeaderText)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ui.outfits.forEach { outfit ->
-                Column(
-                    Modifier.clip(WearonShapes.Card).background(WearonColors.White)
-                        .border(1.dp, WearonColors.Line, WearonShapes.Card).padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(outfit.label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NewPiece(photo)
-                        outfit.photoUrls.forEach { url -> UrlPhoto(url, "내 옷", Modifier.size(width = 64.dp, height = 80.dp)) }
-                    }
-                }
+        ui.outfits.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { outfit -> OutfitCell(outfit, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        Text(MSG_NEW_OUTLINE, fontSize = 12.sp, color = FaintGray)
     }
 }
 
-/** The new piece inside a combo: black border and a NEW mark at the top left. */
 @Composable
-private fun NewPiece(photo: CompressedPhoto?) {
-    Box(Modifier.size(width = 64.dp, height = 80.dp).border(2.dp, WearonColors.Ink, WearonShapes.Image)) {
-        PhotoBox(photo, Modifier.fillMaxSize().padding(2.dp))
-        Text(
-            "NEW",
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Black,
-            color = WearonColors.White,
-            modifier = Modifier.align(Alignment.TopStart).background(WearonColors.Ink).padding(horizontal = 4.dp, vertical = 1.dp)
-        )
+private fun OutfitCell(outfit: OutfitCard, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutfitCollage(outfit.pieces, Modifier.fillMaxWidth().height(236.dp))
+        Text(outfit.namesText, fontSize = 12.sp, color = SubGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+private const val MSG_NEW_OUTLINE = "갈색 테두리는 새로 살 옷이에요"
 
 @Composable
 private fun GapBox(text: String) {

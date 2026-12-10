@@ -1,8 +1,11 @@
 package com.fashionapp.ui.purchase
 
+import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesSeason
 import com.fashionapp.data.model.PurchaseCheckResult
 import com.fashionapp.data.model.PurchaseVerdict
+import com.fashionapp.ui.common.CollagePiece
+import com.fashionapp.ui.common.displayName
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -25,8 +28,16 @@ data class SimilarRow(
     val similarityText: String
 )
 
-/** One representative combo card. The new piece is always part of it and shown first with NEW. */
-data class OutfitCard(val label: String, val photoUrls: List<String?>)
+/**
+ * One representative combo card. [photoUrls] are the closet pieces' photos; [pieces] is the FR-40 collage
+ * input with the new piece first (isNew), and [namesText] the one-line names under the collage.
+ */
+data class OutfitCard(
+    val label: String,
+    val photoUrls: List<String?>,
+    val pieces: List<CollagePiece> = emptyList(),
+    val namesText: String = ""
+)
 
 /** Everything the result screen shows, derived from the server result only (numbers are never computed here). */
 data class PurchaseResultUi(
@@ -64,11 +75,17 @@ object PurchaseResultFormatter {
         PurchaseVerdict.THINK -> VerdictStyle(VerdictCardTone.WHITE, VerdictBadgeTone.LIGHT_BEIGE, verdict.label)
     }
 
-    /** [closetPhotos] maps closet clothes id to its photo url. */
-    fun format(result: PurchaseCheckResult, closetPhotos: Map<String, String>): PurchaseResultUi {
-        val outfits = result.outfits.orEmpty()
+    /**
+     * [closet] maps closet clothes id to the piece (photo, kind, name). [newPhoto] is the Coil model of the
+     * photo being judged, drawn as the new piece in each combo collage.
+     */
+    fun format(result: PurchaseCheckResult, closet: Map<String, Clothes>, newPhoto: Any? = null): PurchaseResultUi {
+        val outfits = result.outfits.orEmpty().take(MAX_OUTFITS)
+        val title = result.item?.name?.takeIf { it.isNotBlank() } ?: result.item?.category?.label ?: DEFAULT_TITLE
+        val newPiece = CollagePiece(NEW_PIECE_KEY, result.item?.category, title, newPhoto, isNew = true)
+        val closetPhotos = closet.mapValues { it.value.imageUrl }
         return PurchaseResultUi(
-            title = result.item?.name?.takeIf { it.isNotBlank() } ?: result.item?.category?.label ?: DEFAULT_TITLE,
+            title = title,
             priceText = result.price?.let { "${won(it)} · 직접 입력" },
             attributeChips = attributeChips(result),
             plusText = "+${result.plus}",
@@ -91,9 +108,12 @@ object PurchaseResultFormatter {
                 )
             },
             outfits = outfits.map { outfit ->
+                val pieces = listOf(newPiece) + outfit.clothesIds.map { closetPiece(it, closet[it]) }
                 OutfitCard(
                     label = outfit.label?.takeIf { it.isNotBlank() } ?: DEFAULT_OUTFIT_LABEL,
-                    photoUrls = outfit.clothesIds.map { closetPhotos[it] }
+                    photoUrls = outfit.clothesIds.map { closetPhotos[it] },
+                    pieces = pieces,
+                    namesText = pieces.joinToString(" · ") { it.name }
                 )
             },
             outfitHeaderText = "${result.plus}개 중 대표",
@@ -122,5 +142,13 @@ object PurchaseResultFormatter {
 
     fun won(amount: Long): String = NumberFormat.getNumberInstance(Locale.KOREA).format(amount) + "원"
 
+    /** A closet piece of a combo. Until the closet list loads it is an unnamed placeholder ("내 옷"). */
+    private fun closetPiece(id: String, clothes: Clothes?): CollagePiece =
+        CollagePiece(id, clothes?.category, clothes?.displayName() ?: DEFAULT_CLOSET_NAME, clothes?.imageUrl)
+
+    const val NEW_PIECE_KEY = "new"
+    const val DEFAULT_CLOSET_NAME = "내 옷"
+    /** ui-spec 결과 6: up to 4 representative combos in a 2-column grid. */
+    const val MAX_OUTFITS = 4
     private const val MAX_REASONS = 3
 }
