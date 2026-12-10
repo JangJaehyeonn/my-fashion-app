@@ -28,3 +28,10 @@ storage:
 app:
   # 실제 AI 서버로 나가지 않도록 존재하지 않는 포트로 지정 (AiServerClient도 목으로 대체됨)
   ai-server-url: http://127.0.0.1:9
+  # FR-38: .env의 실제 SMTP 설정이 쓰이지 않게 비워 둔다 (메일 발송기 없음 → 메일 API 503).
+  # 메일 흐름 테스트는 JavaMailSender를 @MockBean으로 넣어 실제 메일을 보내지 않는다
+  mail:
+    host: ""
+    username: ""
+    password: ""
+    from: ""

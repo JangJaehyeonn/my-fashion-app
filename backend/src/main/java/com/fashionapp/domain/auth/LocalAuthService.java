@@ -37,6 +37,7 @@ public class LocalAuthService {
     private final ConsentService consentService;
     private final Clock clock;
     private final EventRecorder eventRecorder;
+    private final EmailVerificationService emailVerificationService;
 
     /** 가입 후 바로 로그인 상태가 되도록 토큰을 함께 발급 */
     public Map<String, String> signup(SignupRequest request) {
@@ -49,17 +50,32 @@ public class LocalAuthService {
         if (userRepository.existsByLoginId(request.getLoginId())) {
             throw new CustomException(ErrorCode.DUPLICATE_LOGIN_ID);
         }
+        // FR-38: 이메일을 보냈으면 인증을 마친 이메일이어야 하고, 다른 아이디 계정에 연결돼 있지 않아야 한다
+        String email = request.hasEmail()
+                ? emailVerificationService.requireSignupProof(request.getEmail(), request.getEmailVerificationToken())
+                : null;
         User user;
         try {
             User newUser = User.createLocal(request.getLoginId(), passwordEncoder.encode(request.getPassword()), nickname);
-            newUser.confirmAge(LocalDateTime.now(clock));
+            LocalDateTime now = LocalDateTime.now(clock);
+            newUser.confirmAge(now);
+            if (email != null) {
+                newUser.linkVerifiedEmail(email, now);
+            }
             user = userRepository.saveAndFlush(newUser);
         } catch (DataIntegrityViolationException e) {
-            // 중복 확인과 저장 사이에 같은 아이디로 동시에 가입한 경우 (login_id unique 제약)
+            // 확인과 저장 사이에 같은 아이디(login_id unique)나 같은 이메일(uk_users_local_verified_email)로 동시에 가입한 경우
+            if (email != null && !userRepository.existsByLoginId(request.getLoginId())) {
+                throw new CustomException(ErrorCode.EMAIL_ALREADY_LINKED);
+            }
             throw new CustomException(ErrorCode.DUPLICATE_LOGIN_ID);
         }
+        if (email != null) {
+            emailVerificationService.consumeSignupProof(request.getEmailVerificationToken());
+        }
         consentService.recordRequiredAgreements(user.getId(), user.getAgeConfirmedAt());
-        log.info("local signup loginId={} userId={}", user.getLoginId(), user.getId());
+        // 아이디·이메일은 로그에 남기지 않는다 (FR-38)
+        log.info("local signup userId={} email={}", user.getId(), email != null);
         eventRecorder.record(user.getId(), EventType.SIGNUP, Map.of("method", "LOCAL"));
         return authTokenService.issueTokens(user.getId());
     }
@@ -84,7 +100,8 @@ public class LocalAuthService {
 
         if (user == null || !matches) {
             boolean lockedNow = loginAttemptLimiter.recordFailure(loginId);
-            log.info("local login failed loginId={} locked={}", loginId, lockedNow);
+            // 아이디는 로그에 남기지 않는다 (FR-38)
+            log.info("local login failed userId={} locked={}", user != null ? user.getId() : null, lockedNow);
             throw new CustomException(lockedNow ? ErrorCode.LOGIN_LOCKED : ErrorCode.LOGIN_FAILED);
         }
         loginAttemptLimiter.reset(loginId);

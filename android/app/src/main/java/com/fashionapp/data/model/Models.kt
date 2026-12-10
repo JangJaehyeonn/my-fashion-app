@@ -30,7 +30,10 @@ data class SignupRequest(
     // "만 14세 이상입니다" 체크와 이용약관·개인정보처리방침 동의 — 서버가 셋 다 true가 아니면 400 (FR-05)
     val ageOver14: Boolean,
     val termsAgreed: Boolean,
-    val privacyAgreed: Boolean
+    val privacyAgreed: Boolean,
+    // FR-38: 인증한 이메일과 POST /api/auth/email/verify가 준 verificationToken (가입 화면은 둘 다 보냄)
+    val email: String? = null,
+    val emailVerificationToken: String? = null
 )
 
 // 소셜 첫 로그인 확인: POST /api/users/me/age-confirmation 본문 (셋 다 true여야 200, 아니면 400)
@@ -65,6 +68,8 @@ data class UserProfile(
     val provider: String,
     // 아이디·비밀번호 가입 사용자만 값이 있음
     val loginId: String? = null,
+    // FR-38: 아이디 가입자가 이메일을 인증한 시각. null이면 미등록 → 등록 안내
+    val emailVerifiedAt: String? = null,
     val height: Int?,
     val weight: Int?,
     val bodyType: String?,

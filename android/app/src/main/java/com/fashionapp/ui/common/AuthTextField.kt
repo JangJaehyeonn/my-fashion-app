@@ -44,7 +44,9 @@ fun AuthTextField(
     onImeAction: () -> Unit = {},
     enabled: Boolean = true,
     contentType: ContentType? = null,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    // e.g. KeyboardType.Email, KeyboardType.NumberPassword (FR-38); null = password/ASCII keyboard
+    keyboardType: KeyboardType? = null
 ) {
     Column(modifier = modifier) {
         OutlinedTextField(
@@ -56,7 +58,7 @@ fun AuthTextField(
             isError = error != null,
             visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(
-                keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Ascii,
+                keyboardType = keyboardType ?: if (isPassword) KeyboardType.Password else KeyboardType.Ascii,
                 autoCorrectEnabled = false,
                 imeAction = imeAction
             ),

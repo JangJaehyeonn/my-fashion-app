@@ -35,15 +35,24 @@ class AuthRepository @Inject constructor(
         tokenDataStore.saveTokens(tokens.accessToken, tokens.refreshToken)
     }
 
-    // 가입 → 토큰 저장 (바로 로그인 상태)
-    suspend fun signup(loginId: String, password: String, nickname: String, agreements: Agreements): Result<Unit> = runCatching {
+    // 가입 → 토큰 저장 (바로 로그인 상태). FR-38: 인증한 이메일과 인증 토큰을 함께 보냄
+    suspend fun signup(
+        loginId: String,
+        password: String,
+        nickname: String,
+        agreements: Agreements,
+        email: String? = null,
+        emailVerificationToken: String? = null
+    ): Result<Unit> = runCatching {
         val request = SignupRequest(
             loginId = loginId,
             password = password,
             nickname = nickname,
             ageOver14 = agreements.ageOver14,
             termsAgreed = agreements.terms,
-            privacyAgreed = agreements.privacy
+            privacyAgreed = agreements.privacy,
+            email = email,
+            emailVerificationToken = emailVerificationToken
         )
         val tokens = authApi.signup(request).data ?: error("가입 실패")
         tokenDataStore.saveTokens(tokens.accessToken, tokens.refreshToken)

@@ -124,6 +124,13 @@ app:
     # 아이디·비밀번호 로그인: 같은 아이디로 연속 5회 실패하면 5분 잠금 (LoginAttemptLimiter)
     login-max-failures: 5
     login-lock-duration: 5m
+  # FR-38 메일(SMTP). 환경 변수로만 받고 기본값에 비밀이 없다. MAIL_HOST가 비어 있으면 서버는 뜨지만 메일 API는 503
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    from: ${MAIL_FROM:}
 
 wearon:
   backfill:

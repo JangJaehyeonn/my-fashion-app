@@ -1,5 +1,6 @@
 package com.fashionapp.di
 
+import com.fashionapp.data.api.AccountEmailApi
 import com.fashionapp.data.api.ApiClient
 import com.fashionapp.data.api.AuthApi
 import com.fashionapp.data.api.ClothesApi
@@ -24,6 +25,12 @@ object AppModule {
     @Singleton
     fun provideAuthApi(apiClient: ApiClient): AuthApi =
         apiClient.retrofit.create(AuthApi::class.java)
+
+    // FR-38 email verification, find id, password reset
+    @Provides
+    @Singleton
+    fun provideAccountEmailApi(apiClient: ApiClient): AccountEmailApi =
+        apiClient.retrofit.create(AccountEmailApi::class.java)
 
     @Provides
     @Singleton

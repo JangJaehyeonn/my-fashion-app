@@ -71,14 +71,22 @@ internal class FakeAuthApi : AuthApi {
         return ApiResponse(true, testProfile, null)
     }
 
+    /** When set, getMyProfile returns this profile as it is (FR-38 tests). */
+    var profile: UserProfile? = null
+    val loginRequests = mutableListOf<LoginRequest>()
+
     override suspend fun getMyProfile(): ApiResponse<UserProfile> {
+        profile?.let { return ApiResponse(true, it, null) }
         val id = profileId ?: throw httpError(401, "unauthorized")
         return ApiResponse(true, testProfile.copy(id = id, ageConfirmedAt = null), null)
     }
     override suspend fun deleteAccount(): ApiResponse<Unit> = ApiResponse(true, Unit, null)
 
     override suspend fun exchange(request: ExchangeRequest): ApiResponse<TokenResponse> = error("unused")
-    override suspend fun login(request: LoginRequest): ApiResponse<TokenResponse> = error("unused")
+    override suspend fun login(request: LoginRequest): ApiResponse<TokenResponse> {
+        loginRequests += request
+        return ApiResponse(true, tokens, null)
+    }
     override suspend fun refreshToken(request: RefreshRequest): ApiResponse<TokenResponse> = error("unused")
     override suspend fun logout(request: RefreshRequest): ApiResponse<Unit> = error("unused")
     override suspend fun changePassword(request: ChangePasswordRequest): ApiResponse<TokenResponse> = error("unused")

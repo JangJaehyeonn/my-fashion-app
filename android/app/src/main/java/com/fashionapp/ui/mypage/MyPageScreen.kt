@@ -66,6 +66,7 @@ fun MyPageScreen(
     onEditBodyProfile: () -> Unit = {},
     onChangePassword: () -> Unit = {},
     onEditCommute: () -> Unit = {},
+    onRegisterEmail: () -> Unit = {},
     viewModel: MyPageViewModel = hiltViewModel(),
     summaryViewModel: MySummaryViewModel = hiltViewModel(),
     imageSettingsViewModel: ImageSettingsViewModel = hiltViewModel()
@@ -236,6 +237,9 @@ fun MyPageScreen(
                 // 비밀번호가 있는 아이디 가입 사용자만 (Google·Kakao 로그인은 비밀번호가 없음)
                 if (profile?.provider == "local") {
                     MenuRow(label = "비밀번호 변경", onClick = onChangePassword)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(WearonColors.Line))
+                    // FR-38: 비밀번호를 잊었을 때 아이디 찾기·비밀번호 재설정에 쓰는 이메일
+                    EmailMenuRow(profile = profile, onClick = onRegisterEmail)
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(WearonColors.Line))
                 }
                 // 동의한 사용자에게만 표시

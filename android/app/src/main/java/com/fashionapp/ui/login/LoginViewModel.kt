@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.api.httpStatus
 import com.fashionapp.data.api.serverMessage
 import com.fashionapp.data.repository.AuthRepository
+import com.fashionapp.data.repository.EmailRegisterPrompt
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +15,8 @@ import javax.inject.Inject
 /** 아이디·비밀번호 로그인 입력 상태 (OAuth 로그인 결과 안내는 MainViewModel.loginMessage) */
 @HiltViewModel
 class LoginViewModel @Inject constructor(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val emailRegisterPrompt: EmailRegisterPrompt
 ) : ViewModel() {
 
     private val _loginId = MutableStateFlow("")
@@ -43,6 +45,8 @@ class LoginViewModel @Inject constructor(
             authRepository.login(_loginId.value, _password.value)
                 .onSuccess {
                     _password.value = ""
+                    // FR-38: an id account without a verified email sees the registration sheet once after login
+                    emailRegisterPrompt.onLoggedIn(authRepository.getMyProfile().getOrNull())
                     onSuccess()
                 }
                 .onFailure { e ->
