@@ -19,6 +19,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.fashionapp.ui.account.EmailPromptSheet
+import com.fashionapp.ui.account.EmailRegisterScreen
+import com.fashionapp.ui.account.FindIdScreen
+import com.fashionapp.ui.account.PasswordResetScreen
 import com.fashionapp.ui.closet.ClosetScreen
 import com.fashionapp.ui.closet.ClosetViewModel
 import com.fashionapp.ui.closet.ClothesDetailScreen
@@ -55,6 +59,12 @@ object Route {
     const val COMMUTE_SETTINGS = "commute_settings"
     const val AGE_GATE = "age_gate"
     const val ONBOARDING = "onboarding"
+    // FR-38 account recovery and email registration
+    const val FIND_ID = "find_id"
+    const val PASSWORD_RESET = "password_reset"
+    const val EMAIL_REGISTER = "email_register"
+    // Set on the login back stack entry by the password reset screen (notice text)
+    const val RESULT_LOGIN_NOTICE = "login_notice"
     const val VTON = "vton/{garmentDesc}"
     // Argument name must match ClothesDetailViewModel.ARG_CLOTHES_ID
     const val CLOTHES_DETAIL = "clothes/{clothesId}"
@@ -117,18 +127,40 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                 startDestination = start,
                 modifier = Modifier.padding(innerPadding)
             ) {
-                composable(Route.LOGIN) {
+                composable(Route.LOGIN) { entry ->
                     val loginMessage by mainViewModel.loginMessage.collectAsState()
                     val isLoggingIn by mainViewModel.isLoggingIn.collectAsState()
+                    val notice by entry.savedStateHandle.getStateFlow<String?>(Route.RESULT_LOGIN_NOTICE, null).collectAsState()
                     LoginScreen(
                         message = loginMessage,
                         isLoggingIn = isLoggingIn,
-                        onLoginStart = mainViewModel::clearLoginMessage,
+                        notice = notice,
+                        onLoginStart = {
+                            mainViewModel.clearLoginMessage()
+                            entry.savedStateHandle[Route.RESULT_LOGIN_NOTICE] = null
+                        },
                         onLoggedIn = {
                             navController.navigate(Route.HOME) { popUpTo(0) { inclusive = true } }
                         },
-                        onSignUp = { navController.navigate(Route.SIGNUP) }
+                        onSignUp = { navController.navigate(Route.SIGNUP) },
+                        onFindId = { navController.navigate(Route.FIND_ID) },
+                        onResetPassword = { navController.navigate(Route.PASSWORD_RESET) }
                     )
+                }
+                composable(Route.FIND_ID) {
+                    FindIdScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Route.PASSWORD_RESET) {
+                    PasswordResetScreen(
+                        onBack = { navController.popBackStack() },
+                        onDone = { notice ->
+                            navController.previousBackStackEntry?.savedStateHandle?.set(Route.RESULT_LOGIN_NOTICE, notice)
+                            navController.popBackStack()
+                        }
+                    )
+                }
+                composable(Route.EMAIL_REGISTER) {
+                    EmailRegisterScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Route.AGE_GATE) {
                     val working by mainViewModel.ageGateWorking.collectAsState()
@@ -261,7 +293,8 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                         },
                         onEditBodyProfile = { navController.navigate(Route.BODY_PROFILE) },
                         onChangePassword = { navController.navigate(Route.CHANGE_PASSWORD) },
-                        onEditCommute = { navController.navigate(Route.COMMUTE_SETTINGS) }
+                        onEditCommute = { navController.navigate(Route.COMMUTE_SETTINGS) },
+                        onRegisterEmail = { navController.navigate(Route.EMAIL_REGISTER) }
                     )
                 }
                 composable(Route.COMMUTE_SETTINGS) {
@@ -283,6 +316,11 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                     )
                 }
             }
+        }
+
+        // FR-38: once after an id login, on the main tabs (after the age gate and onboarding moved away)
+        if (showBottomBar) {
+            EmailPromptSheet(onRegister = { navController.navigate(Route.EMAIL_REGISTER) })
         }
 
         // NavHost가 그래프를 설정한 뒤에만 이동 이벤트를 받음 — 앱이 꺼진 상태에서 로그인 딥링크로 시작하면

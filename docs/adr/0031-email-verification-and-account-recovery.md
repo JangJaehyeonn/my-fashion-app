@@ -43,6 +43,15 @@
 
 **재설정 후 토큰**: 비밀번호를 바꾸면 `refresh:{userId}`를 지워 모든 기기의 리프레시 토큰을 무효로 한다.
 
+**앱 구조**: 메일 API는 기존 `AuthApi`에 넣지 않고 `AccountEmailApi`·`AccountEmailRepository`로 나눈다(테스트 가짜 구현이
+기존 `AuthApi` 가짜에 영향을 주지 않게). 이메일·인증번호 입력과 1분 재전송 카운트다운은 `EmailCodeController` 하나로
+가입 화면과 마이 탭 등록 화면이 같이 쓴다. 로그인 직후 안내는 메모리 싱글톤 `EmailRegisterPrompt`가 아이디 로그인 성공 때
+한 번 켜고, '나중에 하기'·등록 화면 진입·세션 종료(`UserSessionReset`) 때 끈다. 앱을 다시 켜서 저장된 토큰으로 들어오는 것은
+로그인이 아니므로 안내하지 않는다.
+
+**번호 메모**: 이 ADR은 같은 날 머지된 `0031-vton-launch-limits-reuse-consent.md`와 번호가 겹친다. 파일 이름 변경은
+사람 확인 뒤에 한다.
+
 ## 검토한 대안
 | 대안 | 장점 | 단점 | 버린 이유 |
 | --- | --- | --- | --- |

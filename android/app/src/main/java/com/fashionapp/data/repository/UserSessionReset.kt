@@ -13,11 +13,13 @@ import javax.inject.Singleton
 class UserSessionReset @Inject constructor(
     private val closetChanges: ClosetChanges,
     private val fittingGarmentHandoff: FittingGarmentHandoff,
-    private val onboardingGate: OnboardingGate
+    private val onboardingGate: OnboardingGate,
+    private val emailRegisterPrompt: EmailRegisterPrompt = EmailRegisterPrompt()
 ) {
     fun clearUserState() {
         closetChanges.clear()
         fittingGarmentHandoff.clear()
         onboardingGate.clear()
+        emailRegisterPrompt.clear()
     }
 }

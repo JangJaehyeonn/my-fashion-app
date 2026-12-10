@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fashionapp.data.model.AuthRules
+import com.fashionapp.ui.account.EmailCodeSection
 import com.fashionapp.ui.common.AuthTextField
 import com.fashionapp.ui.common.ErrorRed
 import com.fashionapp.ui.theme.WearonColors
@@ -133,9 +134,20 @@ fun SignupScreen(
                 onValueChange = viewModel::onNicknameChange,
                 label = "닉네임",
                 error = form.nicknameError,
-                helper = "1~20자",
-                imeAction = ImeAction.Done,
-                onImeAction = ::submit
+                helper = "1~20자"
+            )
+            // FR-38: 이메일 인증 전에는 가입 버튼 비활성
+            EmailCodeSection(
+                state = form.email,
+                emailError = form.emailError,
+                enabled = !form.isSubmitting,
+                onEmailChange = viewModel::onEmailChange,
+                onCodeChange = viewModel::onEmailCodeChange,
+                onSend = viewModel::sendEmailCode,
+                onVerify = {
+                    focusManager.clearFocus()
+                    viewModel.verifyEmailCode()
+                }
             )
 
             AgreementsSection(
@@ -151,7 +163,7 @@ fun SignupScreen(
             Spacer(Modifier.height(4.dp))
             Button(
                 onClick = ::submit,
-                // 필수 동의를 모두 체크해야 활성화 (FR-06)
+                // 필수 동의(FR-06)와 이메일 인증(FR-38)을 마쳐야 활성화
                 enabled = form.canSubmit,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = WearonShapes.Card,

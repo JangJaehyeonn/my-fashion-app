@@ -7,8 +7,12 @@ import com.fashionapp.data.api.serverMessage
 import com.fashionapp.data.model.AgreementItem
 import com.fashionapp.data.model.Agreements
 import com.fashionapp.data.model.AuthRules
+import com.fashionapp.data.model.EmailRules
 import com.fashionapp.data.model.MSG_AGREE_REQUIRED
+import com.fashionapp.data.repository.AccountEmailRepository
 import com.fashionapp.data.repository.AuthRepository
+import com.fashionapp.ui.account.EmailCodeController
+import com.fashionapp.ui.account.EmailCodeState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +35,10 @@ data class SignupForm(
     val serverPasswordError: String? = null,
     val serverNicknameError: String? = null,
     val generalError: String? = null,
-    val isSubmitting: Boolean = false
+    val isSubmitting: Boolean = false,
+    // FR-38: email + 6-digit code; signup is possible only after the code is confirmed
+    val email: EmailCodeState = EmailCodeState(),
+    val emailVerificationToken: String? = null
 ) {
     private fun show(value: String) = submitted || value.isNotEmpty()
 
@@ -63,21 +70,51 @@ data class SignupForm(
     val agreementError: String?
         get() = if (submitted && !agreements.all) MSG_AGREE_REQUIRED else null
 
-    // 가입 버튼은 필수 동의를 모두 체크해야 활성화 (FR-06)
+    val emailVerified: Boolean
+        get() = email.verified && emailVerificationToken != null
+
+    val emailError: String?
+        get() = email.emailError ?: if (submitted && !emailVerified) MSG_EMAIL_VERIFY_REQUIRED else null
+
+    // 가입 버튼은 필수 동의를 모두 체크하고(FR-06) 이메일 인증을 마쳐야 활성화 (FR-38)
     val canSubmit: Boolean
-        get() = agreements.all && !isSubmitting
+        get() = agreements.all && emailVerified && !isSubmitting
 
     val canCheckId: Boolean
         get() = AuthRules.loginIdError(loginId) == null && idCheck != IdCheck.CHECKING
 }
 
+const val MSG_EMAIL_VERIFY_REQUIRED = "이메일 인증을 해 주세요."
+
 @HiltViewModel
 class SignupViewModel @Inject constructor(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val accountEmailRepository: AccountEmailRepository
 ) : ViewModel() {
 
     private val _form = MutableStateFlow(SignupForm())
     val form = _form.asStateFlow()
+
+    // FR-38: the email part of the form; a confirmed code gives the token sent with the signup request
+    private val emailCode = EmailCodeController(
+        scope = viewModelScope,
+        read = { _form.value.email },
+        write = { state ->
+            // A changed or re-verified email drops the token of the previous verification
+            update { copy(email = state, emailVerificationToken = emailVerificationToken.takeIf { state.verified }) }
+        },
+        send = accountEmailRepository::sendSignupCode,
+        verify = { email, code ->
+            accountEmailRepository.verifySignupCode(email, code).map { token ->
+                update { copy(emailVerificationToken = token) }
+            }
+        }
+    )
+
+    fun onEmailChange(value: String) = emailCode.onEmailChange(value)
+    fun onEmailCodeChange(value: String) = emailCode.onCodeChange(value)
+    fun sendEmailCode() = emailCode.sendCode()
+    fun verifyEmailCode() = emailCode.verifyCode()
 
     // 아이디를 바꾸면 이전 중복 확인 결과는 무효
     fun onLoginIdChange(value: String) = update {
@@ -115,15 +152,26 @@ class SignupViewModel @Inject constructor(
         _form.value = f
         if (f.isSubmitting) return
         val invalid = f.loginIdError != null || f.passwordError != null || f.passwordConfirmError != null ||
-                f.nicknameError != null || f.agreementError != null || f.idCheck != IdCheck.AVAILABLE
+                f.nicknameError != null || f.agreementError != null || f.idCheck != IdCheck.AVAILABLE ||
+                !f.emailVerified
         if (invalid) return
 
         update { copy(isSubmitting = true) }
         viewModelScope.launch {
-            authRepository.signup(f.loginId, f.password, f.nickname.trim(), f.agreements)
+            authRepository.signup(
+                f.loginId, f.password, f.nickname.trim(), f.agreements,
+                email = EmailRules.normalize(f.email.email),
+                emailVerificationToken = f.emailVerificationToken
+            )
                 .onSuccess { onSuccess() }
                 .onFailure { e ->
                     val message = e.serverMessage()
+                    // 이메일이 다른 아이디에 연결됐거나(409) 인증이 만료됐으면(400) 이메일 인증부터 다시
+                    if (message?.contains("이메일") == true && (e.httpStatus == 409 || e.httpStatus == 400)) {
+                        emailCode.invalidate(message)
+                        update { copy(isSubmitting = false) }
+                        return@launch
+                    }
                     update {
                         when {
                             e.httpStatus == 409 -> copy(idCheck = IdCheck.TAKEN)

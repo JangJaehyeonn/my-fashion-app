@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +58,10 @@ fun LoginScreen(
     onLoginStart: () -> Unit = {},
     onLoggedIn: () -> Unit = {},
     onSignUp: (() -> Unit)? = null,
+    onFindId: (() -> Unit)? = null,
+    onResetPassword: (() -> Unit)? = null,
+    // FR-38: e.g. "비밀번호를 바꿨어요. 새 비밀번호로 로그인해 주세요." after a password reset
+    notice: String? = null,
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -130,6 +135,7 @@ fun LoginScreen(
                 busy -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
                 error != null -> Text(text = error!!, fontSize = 13.sp, color = ErrorRed, textAlign = TextAlign.Center)
                 message != null -> Text(text = message, fontSize = 13.sp, color = ErrorRed, textAlign = TextAlign.Center)
+                notice != null -> Text(text = notice, fontSize = 13.sp, color = WearonColors.Ink, textAlign = TextAlign.Center)
             }
         }
 
@@ -143,10 +149,20 @@ fun LoginScreen(
             Text("로그인", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
 
+        // FR-38: 흐린 글자 "아이디 찾기 · 비밀번호 재설정"
+        if (onFindId != null && onResetPassword != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RecoveryLink("아이디 찾기", enabled = !busy, onClick = onFindId)
+                Text("·", fontSize = 13.sp, color = WearonColors.SubText)
+                RecoveryLink("비밀번호 재설정", enabled = !busy, onClick = onResetPassword)
+            }
+        }
+
         if (onSignUp != null) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                "아이디로 회원가입",
+                "아이디로 가입하기",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = WearonColors.Ink,
@@ -195,5 +211,16 @@ fun LoginScreen(
         ) {
             Text(text = "카카오로 계속하기", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+/** Faint text link with a 44dp touch height. */
+@Composable
+private fun RecoveryLink(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.heightIn(min = 44.dp).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = 13.sp, color = WearonColors.SubText)
     }
 }
