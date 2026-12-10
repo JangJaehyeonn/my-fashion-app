@@ -59,7 +59,7 @@ object OutfitCollageLayout {
         val bySlot = pieces.groupBy { slotOf(it.category) }
         val boxes = if (bySlot.containsKey(Slot.OUTER)) WITH_OUTER else WITHOUT_OUTER
         return DRAW_ORDER.flatMap { slot ->
-            val inSlot = bySlot[slot].orEmpty()
+            val inSlot = bySlot[slot] ?: return@flatMap emptyList()
             val box = boxes.getValue(slot)
             inSlot.mapIndexed { index, piece -> PlacedPiece(piece, split(box, index, inSlot.size)) }
         }
