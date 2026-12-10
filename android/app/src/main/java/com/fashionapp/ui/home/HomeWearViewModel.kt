@@ -63,16 +63,29 @@ class HomeWearViewModel @Inject constructor(
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
 
+    // FR-39: the last wear summary request failed and there is no card to keep showing
+    private val _weekFailed = MutableStateFlow(false)
+    val weekFailed = _weekFailed.asStateFlow()
+
     /** Called whenever the home tab shows: the card always reflects the server values. */
     fun loadSummary() {
         viewModelScope.launch {
-            wearRepository.getSummary().onSuccess { summary ->
-                _weekCard.value = WeekWearCard(
-                    weekText = "이번 주 착용 기록 ${summary.weekCount}회",
-                    mostWornText = summary.mostWorn?.let { "가장 많이 입은 옷: ${it.name ?: "이름 없는 옷"} · ${it.count}회" }
-                )
-            }
+            wearRepository.getSummary()
+                .onSuccess { summary ->
+                    _weekFailed.value = false
+                    _weekCard.value = WeekWearCard(
+                        weekText = "이번 주 착용 기록 ${summary.weekCount}회",
+                        mostWornText = summary.mostWorn?.let { "가장 많이 입은 옷: ${it.name ?: "이름 없는 옷"} · ${it.count}회" }
+                    )
+                }
+                // A failure is not "no wears": without a previous card the notice with "다시 시도" shows
+                .onFailure { _weekFailed.value = _weekCard.value == null }
         }
+    }
+
+    /** FR-39: back to the app on the home tab; reload only after a failure. */
+    fun onResume() {
+        if (_weekFailed.value) loadSummary()
     }
 
     fun buttonState(look: LookCard): WearButtonState {
@@ -139,6 +152,7 @@ class HomeWearViewModel @Inject constructor(
     companion object {
         const val MSG_RECORD_FAILED = "착용 기록을 남기지 못했어요. 잠시 후 다시 시도해 주세요."
         const val MSG_LAUNDRY_FAILED = "세탁 바구니에 넣지 못했어요. 잠시 후 다시 시도해 주세요."
+        const val MSG_WEEK_FAILED = "착용 기록을 불러오지 못했어요"
 
         fun keyOf(look: LookCard): String = look.items.map { it.id }.sorted().joinToString(",")
     }

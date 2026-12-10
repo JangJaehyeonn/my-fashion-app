@@ -17,8 +17,12 @@ import com.fashionapp.data.model.DayWeather
 import com.fashionapp.data.model.DayWeatherPoint
 import com.fashionapp.data.model.SituationRecommendRequest
 import com.fashionapp.data.model.Weather
+import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OutfitRepository
+import com.fashionapp.data.repository.SampleClosetRepository
+import com.fashionapp.ui.closet.FakeSampleClosetApi
+import com.fashionapp.ui.common.ComboHint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -63,9 +67,147 @@ class HomeViewModelTest {
         createdAt = null, status = status, available = available
     )
 
+    private val closetChanges = ClosetChanges()
+    private val sampleApi = FakeSampleClosetApi().apply { onCreated = { clothesApi.clothes = listOf(top, pants, shoes) } }
+
     private fun loaded(): HomeViewModel = HomeViewModel(
-        OutfitRepository(outfitApi), ClothesRepository(clothesApi), location
+        OutfitRepository(outfitApi), ClothesRepository(clothesApi), location, closetChanges, SampleClosetRepository(sampleApi)
     )
+
+    // ---- FR-39: empty closet guide, missing-kind hint, failure vs empty
+
+    @Test
+    fun `an empty closet shows the guide card from the start, without recommending`() = runTest(dispatcher) {
+        clothesApi.clothes = emptyList()
+
+        val vm = loaded()
+        advanceUntilIdle()
+
+        assertEquals(HomeClosetStatus.EMPTY, vm.closet.value.status)
+        assertEquals("옷장에 옷을 등록하면\n내 옷으로 코디를 추천해드려요", HomeViewModel.GUIDE_TITLE)
+        assertEquals("옷 등록하기", ComboHint.REGISTER_BUTTON)
+        assertEquals("샘플 옷장으로 먼저 써보기", ComboHint.SAMPLE_BUTTON)
+        assertTrue(outfitApi.recommendRequests.isEmpty())
+    }
+
+    @Test
+    fun `the guide's sample button creates the sample closet and the normal flow comes back`() = runTest(dispatcher) {
+        clothesApi.clothes = emptyList()
+        val vm = loaded()
+        advanceUntilIdle()
+
+        vm.createSampleCloset()
+        advanceUntilIdle()
+
+        assertEquals(1, sampleApi.createCalls)
+        assertEquals(HomeClosetStatus.READY, vm.closet.value.status)
+        assertFalse(vm.isCreatingSample.value)
+    }
+
+    @Test
+    fun `a failed sample closet keeps the guide and shows a message`() = runTest(dispatcher) {
+        clothesApi.clothes = emptyList()
+        sampleApi.fail = true
+        val vm = loaded()
+        advanceUntilIdle()
+
+        vm.createSampleCloset()
+        advanceUntilIdle()
+
+        assertEquals(HomeClosetStatus.EMPTY, vm.closet.value.status)
+        assertEquals(ComboHint.MSG_SAMPLE_FAILED, vm.errorMessage.value)
+    }
+
+    @Test
+    fun `pieces without shoes show the server's missing kind instead of the looks`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top, pants, coat)
+        clothesApi.summary = ClosetSummary(comboCount = 0, missingForCombo = listOf(ClothesCategory.SHOES))
+
+        val vm = loaded()
+        advanceUntilIdle()
+
+        assertEquals(HomeClosetStatus.NO_COMBO, vm.closet.value.status)
+        assertEquals("신발을 1벌 등록하면 코디를 만들 수 있어요", vm.closet.value.hint)
+    }
+
+    @Test
+    fun `several missing kinds are listed in one line`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top)
+        clothesApi.summary = ClosetSummary(0, listOf(ClothesCategory.BOTTOM, ClothesCategory.SHOES))
+
+        val vm = loaded()
+        advanceUntilIdle()
+
+        assertEquals("하의·신발을 1벌씩 등록하면 코디를 만들 수 있어요", vm.closet.value.hint)
+    }
+
+    @Test
+    fun `a closet that makes combos, or an unknown summary, keeps the normal flow`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top, pants, shoes)
+        clothesApi.summary = ClosetSummary(1, emptyList())
+        assertEquals(HomeClosetStatus.READY, loaded().also { advanceUntilIdle() }.closet.value.status)
+
+        clothesApi.summary = null
+        assertEquals(HomeClosetStatus.READY, loaded().also { advanceUntilIdle() }.closet.value.status)
+    }
+
+    @Test
+    fun `a failed closet load shows the failure notice, not the empty guide, and resume reloads`() = runTest(dispatcher) {
+        clothesApi.failList = true
+        val vm = loaded()
+        advanceUntilIdle()
+        assertEquals(HomeClosetStatus.FAILED, vm.closet.value.status)
+        assertEquals("옷장을 불러오지 못했어요", HomeViewModel.MSG_CLOSET_FAILED)
+
+        clothesApi.failList = false
+        clothesApi.clothes = listOf(top, pants, shoes)
+        vm.onResume()
+        advanceUntilIdle()
+
+        assertEquals(HomeClosetStatus.READY, vm.closet.value.status)
+    }
+
+    @Test
+    fun `a failed recommendation shows the retry notice and resume tries again`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top, pants, shoes)
+        outfitApi.recommendError = RuntimeException("network")
+        val vm = loaded()
+        advanceUntilIdle()
+
+        vm.recommend()
+        advanceUntilIdle()
+        assertTrue(vm.recommendFailed.value)
+        assertTrue(vm.looks.value.isEmpty())
+
+        outfitApi.recommendError = null
+        outfitApi.response = ClosetRecommendResponse(listOf(ClosetOutfit(listOf(top, pants, shoes), "편한 하루", "캐주얼")), emptyList())
+        vm.onResume()
+        advanceUntilIdle()
+
+        assertFalse(vm.recommendFailed.value)
+        assertEquals(1, vm.looks.value.size)
+    }
+
+    @Test
+    fun `resume after a success sends nothing`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top, pants, shoes)
+        val vm = loaded()
+        advanceUntilIdle()
+        val calls = clothesApi.listCalls
+
+        vm.onResume()
+        advanceUntilIdle()
+
+        assertEquals(calls, clothesApi.listCalls)
+        assertTrue(outfitApi.recommendRequests.isEmpty())
+    }
+
+    @Test
+    fun `옷 등록하기 asks the closet tab to open the register menu`() = runTest(dispatcher) {
+        val vm = loaded()
+        vm.requestRegister()
+        assertTrue(closetChanges.registerMenuRequested.value)
+    }
 
     private fun point(time: String, temperature: Double, rain: Int = 0) = DayWeatherPoint(time, temperature, rain, 2.0)
 
@@ -271,11 +413,19 @@ private class FakeOutfitApi : OutfitApi {
 
 private class FakeHomeClothesApi : ClothesApi {
     var clothes: List<Clothes> = emptyList()
+    var failList = false
+    var listCalls = 0
+    // null = the summary request fails
+    var summary: ClosetSummary? = null
 
-    override suspend fun getMyClothes(): ApiResponse<List<Clothes>> = ApiResponse(true, clothes, null)
+    override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
+        listCalls++
+        if (failList) throw RuntimeException("network")
+        return ApiResponse(true, clothes, null)
+    }
 
     override suspend fun register(image: MultipartBody.Part): ApiResponse<Clothes> = error("unused")
-    override suspend fun getSummary(): ApiResponse<ClosetSummary> = error("unused")
+    override suspend fun getSummary(): ApiResponse<ClosetSummary> = ApiResponse(true, summary ?: error("summary down"), null)
     override suspend fun updateStatus(request: ClothesStatusRequest): ApiResponse<ClothesStatusResult> = error("unused")
     override suspend fun update(id: String, request: ClothesUpdateRequest): ApiResponse<Clothes> = error("unused")
     override suspend fun reclassify(id: String): ApiResponse<Clothes> = error("unused")

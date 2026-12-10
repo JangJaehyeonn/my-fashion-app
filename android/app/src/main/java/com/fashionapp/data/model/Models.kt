@@ -269,8 +269,13 @@ data class ClosetRecommendResponse(
 
 // FR-09: GET /api/clothes/summary
 data class ClosetSummary(
-    val comboCount: Int
-)
+    val comboCount: Int,
+    // FR-39: TOP/BOTTOM/SHOES a combo needs that the closet has none of. null = old server; unknown names are null
+    val missingForCombo: List<ClothesCategory?>? = null
+) {
+    val missing: List<ClothesCategory>
+        get() = missingForCombo.orEmpty().filterNotNull()
+}
 
 // FR-10: GET /api/wears/summary. mostWorn is null when nothing is recorded (the closet tab does not use it).
 data class WearSummary(

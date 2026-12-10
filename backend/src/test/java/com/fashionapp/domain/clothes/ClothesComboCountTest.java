@@ -67,5 +67,28 @@ class ClothesComboCountTest {
                 .containsEntry(shoes.getId(), 3)
                 .containsEntry(unclassified.getId(), 0);
         assertThat(clothesService.getSummary(userId).comboCount()).isEqualTo(3);
+        assertThat(clothesService.getSummary(userId).missingForCombo()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("FR-39: 상의·하의는 있고 신발이 0벌이면 요약의 missingForCombo는 [SHOES]이고 코디는 0")
+    void missingShoes() {
+        given(clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId))
+                .willReturn(List.of(clothes("TOP", "화이트"), clothes("BOTTOM", "블랙"), clothes("OUTER", "그레이"),
+                        clothes("ETC", "블랙"), clothes("UNCLASSIFIED", null)));
+
+        ClosetSummaryResponse summary = clothesService.getSummary(userId);
+
+        assertThat(summary.comboCount()).isZero();
+        assertThat(summary.missingForCombo()).containsExactly(ClothesCategory.SHOES);
+    }
+
+    @Test
+    @DisplayName("FR-39: 빈 옷장이면 missingForCombo는 상의·하의·신발 순서 전부")
+    void emptyClosetMissesAllRequired() {
+        given(clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId)).willReturn(List.of());
+
+        assertThat(clothesService.getSummary(userId).missingForCombo())
+                .containsExactly(ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.SHOES);
     }
 }

@@ -4,6 +4,7 @@ import com.fashionapp.data.image.BackgroundRemovalPrefs
 import com.fashionapp.data.image.BackgroundRemovalSettings
 import com.fashionapp.data.image.JpegUploadImageCompressor
 import com.fashionapp.data.image.MlKitSubjectSegmenter
+import com.fashionapp.data.image.SegmentationModelInstaller
 import com.fashionapp.data.image.SubjectSegmenter
 import com.fashionapp.data.image.UploadImageCompressor
 import com.fashionapp.data.repository.ProductImageSource
@@ -23,6 +24,9 @@ abstract class ImageModule {
 
     @Binds
     abstract fun bindSubjectSegmenter(impl: MlKitSubjectSegmenter): SubjectSegmenter
+
+    @Binds
+    abstract fun bindSegmentationModelInstaller(impl: MlKitSubjectSegmenter): SegmentationModelInstaller
 
     @Binds
     abstract fun bindBackgroundRemovalSettings(impl: BackgroundRemovalPrefs): BackgroundRemovalSettings

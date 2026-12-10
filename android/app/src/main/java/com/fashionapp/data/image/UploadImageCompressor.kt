@@ -15,7 +15,19 @@ fun interface UploadImageCompressor {
 
     /** For images already in memory (product images downloaded from a shop). */
     suspend fun compress(bytes: ByteArray): ByteArray = compress { bytes.inputStream() }
+
+    /**
+     * FR-39: like [compress] but also says whether background removal failed (setting on, original used).
+     * Implementations without background removal never report a failure.
+     */
+    suspend fun compressReporting(open: () -> InputStream?): CompressedUpload =
+        CompressedUpload(compress(open), backgroundFailed = false)
+
+    suspend fun compressReporting(bytes: ByteArray): CompressedUpload = compressReporting { bytes.inputStream() }
 }
+
+/** FR-39: compressed JPEG bytes and whether the background could not be removed although the setting is on. */
+class CompressedUpload(val bytes: ByteArray, val backgroundFailed: Boolean)
 
 /**
  * Scales the photo (long edge 1024px), removes the background when enabled (FR-21), then encodes JPEG.
@@ -24,10 +36,14 @@ fun interface UploadImageCompressor {
 class JpegUploadImageCompressor @Inject constructor(
     private val backgroundRemover: BackgroundRemover
 ) : UploadImageCompressor {
-    override suspend fun compress(open: () -> InputStream?): ByteArray = withContext(Dispatchers.Default) {
+    override suspend fun compress(open: () -> InputStream?): ByteArray = compressReporting(open).bytes
+
+    override suspend fun compressReporting(open: () -> InputStream?): CompressedUpload = withContext(Dispatchers.Default) {
         val scaled = ImageCompressor.decode(open)
         val image = ImageCompressor.toArgbImage(scaled)
-        val processed = backgroundRemover.process(image)
-        ImageCompressor.encode(if (processed === image) scaled else ImageCompressor.toBitmap(processed))
+        val removal = backgroundRemover.remove(image)
+        val processed = removal.image
+        val bytes = ImageCompressor.encode(if (processed === image) scaled else ImageCompressor.toBitmap(processed))
+        CompressedUpload(bytes, backgroundFailed = removal.outcome == BackgroundOutcome.FAILED)
     }
 }

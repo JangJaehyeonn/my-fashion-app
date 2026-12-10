@@ -52,6 +52,14 @@ class ComboEngineTest {
     }
 
     @Test
+    @DisplayName("FR-39: 필요한 종류가 다 있으면 빠진 종류 없음, 하의·신발이 없으면 [BOTTOM, SHOES] (미분류·기타는 채우지 못함)")
+    void missingForCombo() {
+        assertThat(engine.missingForCombo(base())).isEmpty();
+        assertThat(engine.missingForCombo(List.of(top1, item(UNCLASSIFIED, null), item(ETC, "블랙"))))
+                .containsExactly(BOTTOM, SHOES);
+    }
+
+    @Test
     @DisplayName("아우터 1벌을 더하면 아우터 없이 4 + 아우터 포함 4 = 8")
     void oneOuterDoublesToEight() {
         List<ComboItem> closet = base();

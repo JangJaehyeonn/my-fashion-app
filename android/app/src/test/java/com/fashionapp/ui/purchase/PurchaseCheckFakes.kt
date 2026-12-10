@@ -2,6 +2,7 @@ package com.fashionapp.ui.purchase
 
 import com.fashionapp.data.api.ClothesApi
 import com.fashionapp.data.api.PurchaseCheckApi
+import com.fashionapp.data.image.CompressedUpload
 import com.fashionapp.data.image.UploadImageCompressor
 import com.fashionapp.data.model.ApiResponse
 import com.fashionapp.data.model.ClosetSummary
@@ -39,6 +40,16 @@ class FakeCompressor : UploadImageCompressor {
         if (fail) error("decode failed")
         val original = open()?.use { it.readBytes() } ?: error("no stream")
         return COMPRESSED_PREFIX + original
+    }
+
+    /** FR-39: the next [backgroundFailures] photos report that their background could not be removed. */
+    var backgroundFailures = 0
+
+    override suspend fun compressReporting(open: () -> InputStream?): CompressedUpload {
+        val bytes = compress(open)
+        val failed = backgroundFailures > 0
+        if (failed) backgroundFailures--
+        return CompressedUpload(bytes, backgroundFailed = failed)
     }
 
     companion object {

@@ -2,8 +2,9 @@ package com.fashionapp.ui.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fashionapp.data.image.BackgroundNotice
+import com.fashionapp.data.image.CompressedUpload
 import com.fashionapp.data.image.UploadImageCompressor
-import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OnboardingGate
@@ -107,15 +108,19 @@ class OnboardingViewModel @Inject constructor(
         if (photos.isEmpty() || _state.value.upload != null || _state.value.isCreatingSample) return
         viewModelScope.launch {
             var added = 0
+            var originals = 0
             photos.forEachIndexed { index, photo ->
                 _state.update { it.copy(upload = OnboardingUpload(index + 1, photos.size)) }
-                runCatching { upload(photo) }.onSuccess {
+                runCatching { upload(photo) }.onSuccess { backgroundFailed ->
                     added++
+                    if (backgroundFailed) originals++
                     _state.update { it.copy(closetCount = (it.closetCount ?: 0) + 1) }
                 }
             }
             val failed = photos.size - added
-            _state.update { it.copy(upload = null, message = if (failed > 0) failedMessage(added, failed) else null) }
+            val result = if (failed > 0) failedMessage(added, failed) else null
+            // FR-39: once per registration, say how many went up with the original photo
+            _state.update { it.copy(upload = null, message = BackgroundNotice.append(result, added, originals)) }
             // The closet tab keeps its ViewModel, so tell it new pieces arrived
             if (added > 0) closetChanges.notifyChanged()
         }
@@ -148,19 +153,21 @@ class OnboardingViewModel @Inject constructor(
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
-    private suspend fun upload(photo: PickedPhoto): Clothes {
-        val (bytes, mimeType) = prepare(photo)
-        val part = MultipartBody.Part.createFormData("image", "clothes.jpg", bytes.toRequestBody(mimeType.toMediaType()))
-        return clothesRepository.register(part).getOrThrow()
+    /** Registers one photo; true when its background could not be removed (FR-39). */
+    private suspend fun upload(photo: PickedPhoto): Boolean {
+        val (upload, mimeType) = prepare(photo)
+        val part = MultipartBody.Part.createFormData("image", "clothes.jpg", upload.bytes.toRequestBody(mimeType.toMediaType()))
+        clothesRepository.register(part).getOrThrow()
+        return upload.backgroundFailed
     }
 
     // Same as the closet tab: compressed JPEG (with FR-21 background removal), or the original when compression fails
-    private suspend fun prepare(photo: PickedPhoto): Pair<ByteArray, String> =
-        runCatching { compressor.compress(photo.open) to "image/jpeg" }
+    private suspend fun prepare(photo: PickedPhoto): Pair<CompressedUpload, String> =
+        runCatching { compressor.compressReporting(photo.open) to "image/jpeg" }
             .getOrElse {
                 withContext(Dispatchers.IO) {
                     val raw = photo.open()?.use { it.readBytes() } ?: error("cannot open photo")
-                    raw to (photo.mimeType ?: "image/jpeg")
+                    CompressedUpload(raw, backgroundFailed = false) to (photo.mimeType ?: "image/jpeg")
                 }
             }
 

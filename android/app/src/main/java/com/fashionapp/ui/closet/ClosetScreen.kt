@@ -69,6 +69,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.fashionapp.data.model.Clothes
+import com.fashionapp.ui.common.ComboHintRow
+import com.fashionapp.ui.common.SampleClosetButton
 import com.fashionapp.ui.common.createCameraImageUri
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
@@ -96,6 +98,9 @@ fun ClosetScreen(
     val sampleNotice by viewModel.sampleNotice.collectAsState()
     val isDeletingSamples by viewModel.isDeletingSamples.collectAsState()
     val body by viewModel.body.collectAsState()
+    val comboHint by viewModel.comboHint.collectAsState()
+    val isCreatingSample by viewModel.isCreatingSample.collectAsState()
+    val registerMenuRequested by viewModel.registerMenuRequested.collectAsState()
     val registerProgress by viewModel.registerProgress.collectAsState()
     val isRegistering = registerProgress != null
     val message by viewModel.message.collectAsState()
@@ -144,6 +149,14 @@ fun ClosetScreen(
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) launchCamera() else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    // FR-39: "옷 등록하기" on the home tab opens the register menu here once
+    LaunchedEffect(registerMenuRequested) {
+        if (registerMenuRequested) {
+            if (!isRegistering) showAddMenu = true
+            viewModel.onRegisterMenuShown()
+        }
     }
 
     // FR-19: back on the closet tab (tab switch, app resume) after a failed load -> load again
@@ -216,6 +229,10 @@ fun ClosetScreen(
             }
             Spacer(Modifier.height(14.dp))
             SummaryRow(summary = summary, onUnwornClick = viewModel::showUnworn)
+            // FR-39: why the closet makes no combo; tapping opens the register menu
+            comboHint?.let { hint ->
+                ComboHintRow(text = hint, onClick = { if (!isRegistering) showAddMenu = true })
+            }
             Spacer(Modifier.height(12.dp))
             CategoryChips(
                 selected = selectedCategory,
@@ -272,7 +289,11 @@ fun ClosetScreen(
                     CircularProgressIndicator(color = WearonColors.BeigeDeep)
                 }
                 ClosetBody.FAILED -> ClosetLoadFailed(onRetry = viewModel::retry)
-                ClosetBody.EMPTY -> EmptyCloset(isFiltered = false)
+                ClosetBody.EMPTY -> EmptyCloset(isFiltered = false) {
+                    // FR-39: the way to the sample closet after the onboarding was dismissed
+                    Spacer(Modifier.height(18.dp))
+                    SampleClosetButton(isCreating = isCreatingSample, onClick = viewModel::createSampleCloset)
+                }
                 ClosetBody.EMPTY_FILTERED -> EmptyCloset(isFiltered = true)
                 ClosetBody.GRID -> LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -360,7 +381,7 @@ private fun ClosetLoadFailed(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun EmptyCloset(isFiltered: Boolean) {
+private fun EmptyCloset(isFiltered: Boolean, extra: @Composable () -> Unit = {}) {
     Column(
         modifier = Modifier.fillMaxSize().padding(40.dp),
         verticalArrangement = Arrangement.Center,
@@ -380,6 +401,7 @@ private fun EmptyCloset(isFiltered: Boolean) {
             lineHeight = 19.sp,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
+        extra()
     }
 }
 

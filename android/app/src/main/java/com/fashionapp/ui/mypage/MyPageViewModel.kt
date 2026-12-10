@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+const val MSG_PROFILE_FAILED = "프로필을 불러오지 못했어요"
+
 @HiltViewModel
 class MyPageViewModel @Inject constructor(
     private val authRepository: AuthRepository
@@ -21,15 +23,28 @@ class MyPageViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
 
+    // FR-39: the profile has never loaded because the request failed (not a profile without a nickname)
+    private val _profileFailed = MutableStateFlow(false)
+    val profileFailed = _profileFailed.asStateFlow()
+
     // 화면 진입 때마다 호출 — 체형·취향 설정에서 돌아왔을 때 요약 카드를 갱신하기 위함
     fun loadProfile() {
         viewModelScope.launch {
             // 이미 표시 중인 프로필이 있으면 스피너 없이 조용히 갱신
             _isLoading.value = _profile.value == null
             authRepository.getMyProfile()
-                .onSuccess { _profile.value = it }
+                .onSuccess {
+                    _profile.value = it
+                    _profileFailed.value = false
+                }
+                .onFailure { _profileFailed.value = _profile.value == null }
             _isLoading.value = false
         }
+    }
+
+    /** FR-39: back to the app on the my tab; reload only after a failure. */
+    fun onResume() {
+        if (_profileFailed.value) loadProfile()
     }
 
     // 가상 피팅 사진 전송 동의 철회 → 다음 피팅 때 다시 동의 화면
