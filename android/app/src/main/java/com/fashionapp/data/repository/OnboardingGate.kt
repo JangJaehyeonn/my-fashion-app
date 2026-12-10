@@ -1,14 +1,15 @@
 package com.fashionapp.data.repository
 
 import com.fashionapp.data.datastore.OnboardingStore
+import com.fashionapp.ui.common.ComboHint
 import java.time.Clock
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * FR-22: decides whether the first-run onboarding shows. It shows while the closet has fewer than
- * [MIN_CLOSET_SIZE] pieces, unless the signed-in user chose "나중에 하기" today (local day of the injected clock).
+ * FR-22/FR-42: decides whether the first-run onboarding shows. It shows while the closet has no top, bottom or
+ * shoes yet (the first combo is not possible), unless the signed-in user chose "나중에 하기" today (local day of the injected clock).
  * The "나중에 하기" day is kept per user id, so another account on the same device is not affected.
  */
 @Singleton
@@ -26,8 +27,8 @@ class OnboardingGate @Inject constructor(
     suspend fun shouldShow(): Boolean? {
         val userId = resolveUserId(refresh = true) ?: return null
         if (store.dismissedDate(userId) == today()) return false
-        val count = clothesRepository.getMyClothes().getOrNull()?.size ?: return null
-        return count < MIN_CLOSET_SIZE
+        val clothes = clothesRepository.getMyClothes().getOrNull() ?: return null
+        return ComboHint.missingIn(clothes).isNotEmpty()
     }
 
     /** "나중에 하기": do not show again to this user until tomorrow. Does nothing when the user is unknown. */
@@ -47,9 +48,4 @@ class OnboardingGate @Inject constructor(
     }
 
     private fun today(): String = LocalDate.now(clock).toString()
-
-    companion object {
-        /** Same minimum as the purchase check (ShoppingHomeState.MIN_CLOSET_SIZE, backend PurchaseCheckService). */
-        const val MIN_CLOSET_SIZE = 5
-    }
 }

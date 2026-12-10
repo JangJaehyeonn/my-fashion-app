@@ -151,13 +151,22 @@ class PurchaseCheckServiceTest {
     }
 
     @Test
-    @DisplayName("옷장이 4벌이면 CLOSET_TOO_SMALL이고 AI를 부르지 않는다")
+    @DisplayName("FR-42: 옷장으로 코디를 1개도 못 만들면(신발 없음) CLOSET_TOO_SMALL이고 AI를 부르지 않는다")
     void closetTooSmall() {
-        closet(1, 2, 1);
+        closet(3, 3, 0);
         assertThatThrownBy(() -> service.check(userId, image, null))
                 .isInstanceOfSatisfying(CustomException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CLOSET_TOO_SMALL));
         verify(clothesClassifier, never()).classify(any(org.springframework.web.multipart.MultipartFile.class));
+    }
+
+    @Test
+    @DisplayName("FR-42: 상의·하의·신발 1벌씩(코디 1개)이면 판정한다")
+    void threePieceClosetIsJudged() {
+        closet(1, 1, 1);
+        PurchaseCheckResponse result = service.check(userId, image, null);
+        assertThat(result.comboCountBefore()).isEqualTo(1);
+        assertThat(result.plus()).isEqualTo(1);
     }
 
     @Test

@@ -123,7 +123,74 @@ class ClothesServiceTest {
         clothesService.register(userId, image);
 
         verify(eventRecorder).record(userId, com.fashionapp.domain.event.EventType.CLOTHES_ADDED,
-                java.util.Map.of("category", "TOP", "source", "PHOTO"));
+                java.util.Map.of("category", "TOP", "source", "PHOTO", "comboDelta", 0));
+    }
+
+    private static Clothes owned(String category) {
+        return Clothes.builder().id(UUID.randomUUID()).imageUrl("clothes/x.jpg").category(category).color("블랙")
+                .name(category).build();
+    }
+
+    @Test
+    @DisplayName("옷 등록(FR-42): 상의·하의가 있는 옷장에 신발을 더하면 코디 수 0→1, 이벤트 comboDelta 1")
+    void register_returnsComboCountsBeforeAndAfter() {
+        AiClothesClassifyResponse ai = aiResult("SHOES", "화이트", "화이트 스니커즈");
+        given(userRepository.findById(userId)).willReturn(Optional.of(user));
+        given(aiServerClient.classifyClothes(image)).willReturn(ai);
+        given(imageStorage.store(image, "clothes", userId)).willReturn("clothes/a.jpg");
+        given(clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId))
+                .willReturn(List.of(owned("TOP"), owned("BOTTOM")));
+        given(clothesRepository.save(any(Clothes.class))).willAnswer(inv -> inv.getArgument(0));
+
+        ClothesResponse response = clothesService.register(userId, image);
+
+        assertThat(response.getComboCountBefore()).isZero();
+        assertThat(response.getComboCountAfter()).isEqualTo(1);
+        verify(eventRecorder).record(userId, com.fashionapp.domain.event.EventType.CLOTHES_ADDED,
+                java.util.Map.of("category", "SHOES", "source", "PHOTO", "comboDelta", 1));
+    }
+
+    @Test
+    @DisplayName("옷 등록(FR-42): 미분류 옷은 코디 수 전·후가 같다")
+    void register_unclassifiedKeepsComboCount() {
+        given(userRepository.findById(userId)).willReturn(Optional.of(user));
+        willThrow(new CustomException(ErrorCode.AI_SERVER_ERROR)).given(aiServerClient).classifyClothes(image);
+        given(imageStorage.store(image, "clothes", userId)).willReturn("clothes/a.jpg");
+        given(clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId))
+                .willReturn(List.of(owned("TOP"), owned("BOTTOM"), owned("SHOES")));
+        given(clothesRepository.save(any(Clothes.class))).willAnswer(inv -> inv.getArgument(0));
+
+        ClothesResponse response = clothesService.register(userId, image);
+
+        assertThat(response.getComboCountBefore()).isEqualTo(1);
+        assertThat(response.getComboCountAfter()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("FR-42: next-best는 종류별 벌 수와 최대 +N을 maxPlus 내림차순(같으면 상의·하의·신발·아우터)으로 준다")
+    void nextBest_sortsByMaxPlus() {
+        given(clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId)).willReturn(List.of(
+                owned("TOP"), owned("BOTTOM"), owned("BOTTOM"), owned("SHOES")));
+
+        List<NextBestResponse> rows = clothesService.getNextBest(userId);
+
+        assertThat(rows).containsExactly(
+                new NextBestResponse(ClothesCategory.TOP, 1, 2),
+                new NextBestResponse(ClothesCategory.SHOES, 1, 2),
+                new NextBestResponse(ClothesCategory.OUTER, 0, 2),
+                new NextBestResponse(ClothesCategory.BOTTOM, 2, 1));
+    }
+
+    @Test
+    @DisplayName("FR-42: 빈 옷장의 next-best는 모두 0이고 상의·하의·신발·아우터 순이다")
+    void nextBest_emptyCloset() {
+        given(clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId)).willReturn(List.of());
+
+        assertThat(clothesService.getNextBest(userId)).containsExactly(
+                new NextBestResponse(ClothesCategory.TOP, 0, 0),
+                new NextBestResponse(ClothesCategory.BOTTOM, 0, 0),
+                new NextBestResponse(ClothesCategory.SHOES, 0, 0),
+                new NextBestResponse(ClothesCategory.OUTER, 0, 0));
     }
 
     @Test

@@ -11,7 +11,7 @@ object PurchaseErrors {
     const val CODE_CLOSET_TOO_SMALL = "CLOSET_TOO_SMALL"
 
     const val MSG_EXPIRED = "시간이 지나서 다시 찍어야 해요"
-    const val MSG_CLOSET_TOO_SMALL = "옷장에 5벌 이상 있어야 비교할 수 있어요"
+    const val MSG_CLOSET_TOO_SMALL = "상의·하의·신발을 1벌씩 등록하면 비교할 수 있어요"
     const val MSG_LIMIT = "오늘은 살까 말까를 더 쓸 수 없어요. 내일 다시 시도해 주세요."
     const val MSG_UNAVAILABLE = "지금은 옷을 분석할 수 없어요. 잠시 후 다시 시도해 주세요."
     const val MSG_TIMEOUT = "비교가 오래 걸리고 있어요. 잠시 후 다시 시도해 주세요."

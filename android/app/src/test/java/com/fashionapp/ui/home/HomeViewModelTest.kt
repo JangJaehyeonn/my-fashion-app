@@ -412,6 +412,9 @@ private class FakeOutfitApi : OutfitApi {
 }
 
 private class FakeHomeClothesApi : ClothesApi {
+    override suspend fun getNextBest(): com.fashionapp.data.model.ApiResponse<List<com.fashionapp.data.model.NextBest>> =
+        error("unused")
+
     var clothes: List<Clothes> = emptyList()
     var failList = false
     var listCalls = 0

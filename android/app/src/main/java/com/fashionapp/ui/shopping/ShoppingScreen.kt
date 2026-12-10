@@ -117,7 +117,7 @@ fun ShoppingScreen(
                 onGallery = onGallery,
                 onProductUrl = onProductUrl
             )
-            if (state.showClosetGuide) ClosetGuide(onGoToCloset)
+            if (state.showClosetGuide) ClosetGuide(state.closetGuideText, onGoToCloset)
             // FR-39: a failed load is not "0벌" or "no checks": a notice with "다시 시도"
             if (state.summaryFailed) {
                 LoadFailedNotice(ShoppingViewModel.MSG_SUMMARY_FAILED, onRetry = viewModel::load)
@@ -201,7 +201,7 @@ private fun ButtonContent(icon: ImageVector, label: String) {
 }
 
 @Composable
-private fun ClosetGuide(onGoToCloset: () -> Unit) {
+private fun ClosetGuide(text: String, onGoToCloset: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -210,7 +210,7 @@ private fun ClosetGuide(onGoToCloset: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "옷장에 5벌 이상 있어야 비교할 수 있어요",
+            text,
             fontSize = 13.sp,
             color = SubGray,
             modifier = Modifier.weight(1f)

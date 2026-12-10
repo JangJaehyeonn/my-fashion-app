@@ -6,6 +6,7 @@ import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesStatusRequest
 import com.fashionapp.data.model.ClothesStatusResult
 import com.fashionapp.data.model.ClothesUpdateRequest
+import com.fashionapp.data.model.NextBest
 import okhttp3.MultipartBody
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,6 +25,11 @@ class ClothesRepository @Inject constructor(
 
     suspend fun getSummary(): Result<ClosetSummary> = runCatching {
         clothesApi.getSummary().data ?: error("옷장 요약 조회 실패")
+    }
+
+    /** FR-42: "다음에 등록하면 좋은 옷" rows. */
+    suspend fun getNextBest(): Result<List<NextBest>> = runCatching {
+        clothesApi.getNextBest().data ?: emptyList()
     }
 
     suspend fun update(id: String, request: ClothesUpdateRequest): Result<Clothes> = runCatching {

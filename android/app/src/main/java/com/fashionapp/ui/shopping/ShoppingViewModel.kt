@@ -7,6 +7,7 @@ import com.fashionapp.data.model.PurchaseDecision
 import com.fashionapp.data.model.PurchaseRecord
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.PurchaseCheckRepository
+import com.fashionapp.ui.common.ComboHint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,8 @@ data class ShoppingHomeState(
     val isLoading: Boolean = false,
     val closetCount: Int? = null,
     val comboCount: Int? = null,
+    /** FR-42: TOP/BOTTOM/SHOES the closet has none of (server summary). */
+    val missingForCombo: List<ClothesCategory> = emptyList(),
     val recentChecks: List<RecentCheckRow> = emptyList(),
     val errorMessage: String? = null,
     /** FR-39: the closet size or combo count has never loaded because the request failed (not "0"). */
@@ -51,17 +54,19 @@ data class ShoppingHomeState(
     val hasFailure: Boolean
         get() = summaryFailed || historyFailed
 
-    /** Capture, gallery and product URL buttons are enabled only with a big enough closet. */
+    /**
+     * FR-42: capture, gallery and product URL buttons are enabled only when the closet already makes a combo
+     * (same rule as the backend purchase check, PurchaseCheckService.MIN_CLOSET_COMBOS).
+     */
     val canCompare: Boolean
-        get() = closetCount != null && closetCount >= MIN_CLOSET_SIZE
+        get() = comboCount != null && comboCount > 0
 
     val showClosetGuide: Boolean
-        get() = closetCount != null && closetCount < MIN_CLOSET_SIZE
+        get() = closetCount != null && comboCount == 0
 
-    companion object {
-        /** Same minimum as the backend purchase check (PurchaseCheckService.MIN_CLOSET_SIZE). */
-        const val MIN_CLOSET_SIZE = 5
-    }
+    /** FR-42 "신발을 1벌 등록하면 비교할 수 있어요": only the missing kinds are named (FR-39 wording). */
+    val closetGuideText: String
+        get() = ComboHint.compareGuide(missingForCombo)
 }
 
 @HiltViewModel
@@ -93,6 +98,7 @@ class ShoppingViewModel @Inject constructor(
                     isLoading = false,
                     closetCount = closetCount,
                     comboCount = comboCount,
+                    missingForCombo = summaryResult.getOrNull()?.missing ?: current.missingForCombo,
                     recentChecks = historyResult.getOrNull()?.map { toRow(it) } ?: current.recentChecks,
                     errorMessage = if (failed) MSG_LOAD_FAILED else null,
                     summaryFailed = closetCount == null || comboCount == null,

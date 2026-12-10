@@ -47,7 +47,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class PurchaseCheckService {
 
-    static final int MIN_CLOSET_SIZE = 5;
+    static final int MIN_CLOSET_COMBOS = 1;
     static final int SIMILAR_LIMIT = 3;
     static final long MAX_PRICE = 100_000_000L;
     /** Same as storage.max-bytes and the multipart limit (10MB). */
@@ -103,9 +103,10 @@ public class PurchaseCheckService {
         return judgement.toResponse(checkId, editable.price());
     }
 
+    /** FR-42: the closet (without the new piece) must already make at least one combo to compare against. */
     private List<Clothes> closetOf(UUID userId) {
         List<Clothes> closet = clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId);
-        if (closet.size() < MIN_CLOSET_SIZE) {
+        if (comboCountService.statsFor(userId, closet).total() < MIN_CLOSET_COMBOS) {
             throw new CustomException(ErrorCode.CLOSET_TOO_SMALL);
         }
         return closet;

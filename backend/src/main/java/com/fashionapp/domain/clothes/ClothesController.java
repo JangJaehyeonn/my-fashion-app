@@ -44,6 +44,14 @@ public class ClothesController {
         return ResponseEntity.ok(ApiResponse.success(clothesService.getSummary(userPrincipal.getId())));
     }
 
+    // FR-42: per category the maximum +N of one more piece, highest first
+    @GetMapping("/next-best")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<List<NextBestResponse>>> getNextBest(
+            @CurrentUser UserPrincipal userPrincipal) {
+        return ResponseEntity.ok(ApiResponse.success(clothesService.getNextBest(userPrincipal.getId())));
+    }
+
     // FR-32: creates the 8 sample pieces once; a second call changes nothing (created = false)
     @PostMapping("/sample")
     @PreAuthorize("isAuthenticated()")

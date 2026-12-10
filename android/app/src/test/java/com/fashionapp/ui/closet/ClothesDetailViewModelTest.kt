@@ -219,6 +219,9 @@ class ClothesDetailViewModelTest {
 }
 
 private class FakeClothesApi : ClothesApi {
+    override suspend fun getNextBest(): com.fashionapp.data.model.ApiResponse<List<com.fashionapp.data.model.NextBest>> =
+        error("unused")
+
     override suspend fun updateStatus(
         request: com.fashionapp.data.model.ClothesStatusRequest
     ): ApiResponse<com.fashionapp.data.model.ClothesStatusResult> = error("unused")

@@ -74,8 +74,9 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `closet of five or more enables the compare buttons without the guide`() = runTest(dispatcher) {
-        clothesApi.clothes = closetOf(5)
+    fun `FR-42 a closet with one combo enables the compare buttons without the guide`() = runTest(dispatcher) {
+        clothesApi.clothes = closetOf(3)
+        clothesApi.comboCount = 1
 
         val state = loadedViewModel().state.value
 
@@ -84,13 +85,25 @@ class ShoppingViewModelTest {
     }
 
     @Test
-    fun `closet of four disables the compare buttons and shows the guide`() = runTest(dispatcher) {
-        clothesApi.clothes = closetOf(4)
+    fun `FR-42 a closet without a combo disables the buttons and names only the missing kinds`() = runTest(dispatcher) {
+        clothesApi.clothes = closetOf(6)
+        clothesApi.comboCount = 0
+        clothesApi.missing = listOf(ClothesCategory.SHOES)
 
         val state = loadedViewModel().state.value
 
         assertFalse(state.canCompare)
         assertTrue(state.showClosetGuide)
+        assertEquals("신발을 1벌 등록하면 비교할 수 있어요", state.closetGuideText)
+    }
+
+    @Test
+    fun `FR-42 the guide names several missing kinds, or all three when nothing goes together`() {
+        assertEquals(
+            "하의·신발을 1벌씩 등록하면 비교할 수 있어요",
+            ShoppingHomeState(missingForCombo = listOf(ClothesCategory.BOTTOM, ClothesCategory.SHOES)).closetGuideText
+        )
+        assertEquals("상의·하의·신발을 1벌씩 등록하면 비교할 수 있어요", ShoppingHomeState().closetGuideText)
     }
 
     @Test
@@ -287,8 +300,12 @@ private class FakeClothesApi : ClothesApi {
 
     override suspend fun getSummary(): ApiResponse<ClosetSummary> {
         if (failSummary) throw RuntimeException("network")
-        return ApiResponse(true, ClosetSummary(comboCount), null)
+        return ApiResponse(true, ClosetSummary(comboCount, missing), null)
     }
+
+    var missing: List<ClothesCategory?> = emptyList()
+
+    override suspend fun getNextBest(): ApiResponse<List<com.fashionapp.data.model.NextBest>> = error("unused")
 
     override suspend fun update(id: String, request: ClothesUpdateRequest): ApiResponse<Clothes> = error("unused")
 

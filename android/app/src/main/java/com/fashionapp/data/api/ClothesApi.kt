@@ -6,6 +6,7 @@ import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesStatusRequest
 import com.fashionapp.data.model.ClothesStatusResult
 import com.fashionapp.data.model.ClothesUpdateRequest
+import com.fashionapp.data.model.NextBest
 import okhttp3.MultipartBody
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -27,6 +28,10 @@ interface ClothesApi {
     // FR-09: total combos the closet can make
     @GET("clothes/summary")
     suspend fun getSummary(): ApiResponse<ClosetSummary>
+
+    // FR-42: per category the maximum +N of one more piece, highest first
+    @GET("clothes/next-best")
+    suspend fun getNextBest(): ApiResponse<List<NextBest>>
 
     // FR-27: changes several pieces at once. Any id that is not mine = 400 and nothing changes.
     // Declared before clothes/{id} so the literal path is obvious; Retrofit matches by method + full path anyway.

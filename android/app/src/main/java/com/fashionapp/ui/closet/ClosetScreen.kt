@@ -1,6 +1,7 @@
 package com.fashionapp.ui.closet
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -72,6 +73,7 @@ import com.fashionapp.data.model.Clothes
 import com.fashionapp.ui.common.ComboHintRow
 import com.fashionapp.ui.common.SampleClosetButton
 import com.fashionapp.ui.common.createCameraImageUri
+import com.fashionapp.ui.onboarding.PickedPhoto
 import androidx.compose.ui.graphics.SolidColor
 import com.fashionapp.ui.theme.ClothesSwatches
 import com.fashionapp.ui.theme.WearonBrushes
@@ -84,6 +86,7 @@ private const val MAX_PICK = 10
 @Composable
 fun ClosetScreen(
     onOpenClothes: (Clothes) -> Unit = {},
+    onGoToOutfits: () -> Unit = {},
     viewModel: ClosetViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -108,6 +111,8 @@ fun ClosetScreen(
     val isRegistering = registerProgress != null
     val message by viewModel.message.collectAsState()
     val urlState by viewModel.urlState.collectAsState()
+    val reward by viewModel.reward.collectAsState()
+    val nextBestRows by viewModel.nextBestRows.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showAddMenu by remember { mutableStateOf(false) }
@@ -128,7 +133,7 @@ fun ClosetScreen(
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
         pendingCameraUri = null
-        if (success && uri != null) viewModel.register(context, uri)
+        if (success && uri != null) viewModel.register(pickedPhoto(context, uri))
     }
 
     fun launchCamera() {
@@ -145,7 +150,7 @@ fun ClosetScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = MAX_PICK)
     ) { uris: List<Uri> ->
-        viewModel.registerAll(context, uris)
+        viewModel.registerAll(uris.map { pickedPhoto(context, it) })
     }
 
     fun requestCamera() {
@@ -235,6 +240,10 @@ fun ClosetScreen(
             // FR-39: why the closet makes no combo; tapping opens the register menu
             comboHint?.let { hint ->
                 ComboHintRow(text = hint, onClick = { if (!isRegistering) showAddMenu = true })
+            }
+            // FR-42: the kinds worth registering next; a row opens the register menu
+            if (nextBestRows.isNotEmpty() && body == ClosetBody.GRID) {
+                NextBestCard(rows = nextBestRows, onRowClick = { if (!isRegistering) showAddMenu = true })
             }
             Spacer(Modifier.height(12.dp))
             CategoryChips(
@@ -331,6 +340,22 @@ fun ClosetScreen(
         )
     }
 
+    // FR-42: +N sheet once a registration ends
+    reward?.let { current ->
+        RegisterRewardSheet(
+            reward = current,
+            onDismiss = viewModel::dismissReward,
+            onShowOutfits = {
+                viewModel.dismissReward()
+                onGoToOutfits()
+            },
+            onRegisterMore = {
+                viewModel.dismissReward()
+                if (!isRegistering) showAddMenu = true
+            }
+        )
+    }
+
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -348,6 +373,9 @@ fun ClosetScreen(
         )
     }
 }
+
+private fun pickedPhoto(context: Context, uri: Uri) =
+    PickedPhoto(open = { context.contentResolver.openInputStream(uri) }, mimeType = context.contentResolver.getType(uri))
 
 internal fun Modifier.dashedBorder(color: Color): Modifier = drawWithContent {
     drawContent()

@@ -32,6 +32,10 @@ public class ClothesResponse {
     private ClothesSeason season;
     // FR-09: valid combos this piece is in (0 for unclassified/ETC). Filled in the clothes list; null elsewhere.
     private Integer comboCount;
+    // FR-42: total combos of the whole closet just before and after this piece was registered (equal for
+    // unclassified/ETC). Filled by POST /api/clothes; null elsewhere.
+    private Integer comboCountBefore;
+    private Integer comboCountAfter;
     // FR-10: days this piece was worn and the last of them ("YYYY-MM-DD", null if never). Filled in the clothes list; null elsewhere.
     private Integer wearCount;
     @JsonInclude(JsonInclude.Include.ALWAYS)

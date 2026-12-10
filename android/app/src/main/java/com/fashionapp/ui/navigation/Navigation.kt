@@ -189,13 +189,9 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                         onLater = {
                             navController.navigate(Route.HOME) { popUpTo(0) { inclusive = true } }
                         },
-                        onGoShopping = {
-                            // Home stays the start of the tab back stack, like a bottom tab switch (BottomNavBar)
+                        // FR-42: the first combo is there, so open the 코디 tab (HOME)
+                        onComplete = {
                             navController.navigate(Route.HOME) { popUpTo(0) { inclusive = true } }
-                            navController.navigate(Route.SHOPPING) {
-                                popUpTo(Route.HOME) { saveState = true }
-                                launchSingleTop = true
-                            }
                         }
                     )
                 }
@@ -224,6 +220,14 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                     }
                     ClosetScreen(
                         onOpenClothes = { clothes -> navController.navigate(Route.clothesDetail(clothes.id)) },
+                        // FR-42 "늘어난 코디 보기": same as a bottom tab switch to 코디 (BottomNavBar)
+                        onGoToOutfits = {
+                            navController.navigate(Route.HOME) {
+                                popUpTo(Route.HOME) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
                         viewModel = closetViewModel
                     )
                 }
