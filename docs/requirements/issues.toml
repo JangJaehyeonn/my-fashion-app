@@ -684,3 +684,38 @@ acceptance = [
   "로그인 화면 위쪽에 그라데이션 영역과 장점 칩 3개, 아래 흰 시트에 기존 로그인 요소가 보인다",
   "+N 코디 블록과 '살래요' 등 채운 주요 버튼에 그라데이션이 적용되고, 옷 사진 바탕은 #F7F4F8이다",
 ]
+
+[[requirement]]
+id = "FR-42"
+title = "옷 등록 보상: 첫 코디 목표·등록 직후 +N·다음에 등록하면 좋은 옷"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "처음 옷 등록이 오래 걸려 그만두는 문제를 Wearon의 +N 코디로 푼다. 화면은 docs/design/ui-spec.md '옷 등록 보상 (FR-42)'. (1) 백엔드: 살까 말까 문턱을 '옷장 5벌 미만'에서 '옷장(새 옷 제외)으로 코디를 1개도 못 만듦'으로 바꾼다(PurchaseCheckService.MIN_CLOSET_SIZE 대신 ComboEngine 결과, 오류 코드 CLOSET_TOO_SMALL은 그대로, 문구 '상의·하의·신발을 1벌씩 등록하면 비교할 수 있어요'). POST /api/clothes 응답(ClothesResponse)에 comboCountBefore·comboCountAfter(등록 전·후 옷장 전체 코디 수, 미분류·기타는 같음)를 더한다. GET /api/clothes/next-best를 더한다: 상의·하의·신발·아우터 각각 {category, count(지금 벌 수), maxPlus(그 종류의 가상 옷 1벌, 색 등 속성 없음 = 모든 옷과 어울림, ComboEngine.addition의 plus)}, maxPlus 내림차순·같으면 TOP·BOTTOM·SHOES·OUTER 순. 세탁 중·미분류는 FR-09 코디 계산과 같은 기준으로 뺀다. 결정적 계산(시각·난수 없음). (2) 앱: 온보딩(FR-22) 목표를 '첫 코디 만들기'(상의·하의·신발 3칸)로 바꾸고, 옷 등록 직후 +N 시트, 옷장 탭 '다음에 등록하면 좋은 옷' 카드, 비교 탭의 옷장 부족 안내 문구를 ui-spec대로 바꾼다. 이벤트 CLOTHES_ADDED props에 comboDelta(숫자)를 더한다(개인정보 없음)."
+depends = ["FR-09", "FR-11", "FR-22", "FR-39", "FR-41"]
+acceptance = [
+  "옷장으로 코디를 못 만들면 살까 말까가 400 CLOSET_TOO_SMALL이고, 상의·하의·신발 1벌씩(3벌)이면 판정된다 (인수 테스트 phase4/test_fr42.py)",
+  "옷 등록 응답에 comboCountBefore·comboCountAfter가 있고 신발을 더해 첫 코디가 생기면 0→1이다 (인수 테스트)",
+  "GET /api/clothes/next-best가 종류별 maxPlus를 규칙대로 계산·정렬한다 (인수 테스트, 백엔드 단위 테스트)",
+  "온보딩이 상의·하의·신발 3칸으로 진행되고 3종류가 다 차면 코디 탭으로 간다 (ViewModel 단위 테스트)",
+  "옷 1벌 등록 뒤 +N 시트가 뜨고, +0이면 빠진 종류 안내가, 여러 벌 등록이면 합계가 한 번 나온다 (ViewModel 단위 테스트)",
+  "옷장 탭에 '다음에 등록하면 좋은 옷' 카드가 maxPlus 0인 행을 숨기고 최대 3행 보인다",
+]
+
+[[requirement]]
+id = "FR-43"
+title = "코디 공유 카드: 이번 주 코디·상황 코디"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "인스타에서 흔한 '월~금 코디'·'데이트 코디' 형식으로 내 옷장 코디를 공유한다. 화면은 docs/design/ui-spec.md '코디 공유 카드 (FR-43)'. (1) 백엔드: GET /api/wears/week?date=YYYY-MM-DD를 더한다. 그 날짜가 든 주(월~일, 한국 날짜)의 착용 기록을 날짜별 옷 목록(id·name·category·imageUrl, 같은 날 같은 옷은 한 번)으로 7일 모두 돌려주고 recordedDays(기록 있는 날 수)·distinctClothesCount(서로 다른 옷 수)를 준다. date가 없으면 400. 기존 착용 기록 테이블로 계산하고 새 테이블은 없다. 시계는 주입받는다. (2) 앱: 코디 탭 '이번 주 착용 기록' 카드와 추천 코디 카드에 공유 아이콘을 두고, 하단 시트에서 피드 4:5(1080×1350)·스토리 9:16(1080×1920)을 골라 카드 비트맵을 만들어 안드로이드 공유 시트로 보낸다(FR-33과 같은 방식). 주간 카드는 기록 있는 날마다 FR-40 코디 그림 한 칸, 마지막 칸 '옷 N벌로 M일', 아래 '옷 N벌로 M일 돌려 입었어요'와 Wearon 글자. 기록이 3일 미만이면 공유 대신 안내. 상황 카드는 상황 이름 + '코디', 코디 그림, 옷 이름들. 제목 한 줄(최대 12자)은 공유 전에 고칠 수 있다. 카드에 닉네임·위치·날씨를 넣지 않는다. 이벤트 SHARE_CARD_CREATED(kind, ratio, recordedDays)."
+depends = ["FR-40", "FR-41", "FR-33", "FR-20"]
+acceptance = [
+  "GET /api/wears/week가 그 주 월~일 7일을 날짜별 옷 목록으로 주고 recordedDays·distinctClothesCount가 맞으며, 다른 사용자 기록은 안 보이고 date 없으면 400이다 (인수 테스트 phase4/test_fr43.py)",
+  "이번 주 기록 3일 이상이면 주간 카드를 만들 수 있고, 3일 미만이면 'N일 더 기록하면' 안내가 나온다 (ViewModel 단위 테스트)",
+  "주간 카드 문구 '옷 N벌로 M일 돌려 입었어요'의 N·M이 API 값과 같다 (단위 테스트)",
+  "피드 4:5와 스토리 9:16 크기로 카드 비트맵이 만들어지고 공유 시트가 열린다",
+  "카드와 이벤트 props에 닉네임·위치·사진 경로가 없다 (단위 테스트)",
+]

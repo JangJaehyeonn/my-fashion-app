@@ -44,3 +44,14 @@
   Python 밖(예: gradle로 Java 엔진 실행)의 네트워크는 이 방법으로 막히지 않는다.
 - combos가 FR-09 규칙 엔진(백엔드 Java)을 어떻게 쓰는지는 정하지 않았다. 규칙 파일을 같이 읽는 방식이든 다른 방식이든
   위 명령 하나로, 네트워크 없이, 300초 안에 끝나야 한다.
+
+## FR-42 옷 등록 보상 (2026-12-11 추가)
+- 살까 말까 문턱을 '옷장 5벌 미만'에서 '옷장(새 옷 제외)으로 코디를 1개도 못 만듦'으로 바꾼다. 그래서 FR-11의 `test_closet_of_four_is_too_small`
+  (상의1·하의2·신발1 = 코디 1개라 새 문턱에서는 통과)를 지우고, `test_fr42.py`의 `test_closet_without_combo_is_too_small`·`test_three_piece_closet_can_check`로 옮겼다.
+- `POST /api/clothes` 응답에 comboCountBefore/comboCountAfter, `GET /api/clothes/next-best`(가상 옷 1벌의 최대 +N).
+  가상 옷은 색 등 속성이 없는 ComboItem이라 ComboRules에서 모든 옷과 어울린다(색 null은 어울림). 그래서 값은 '최대'다.
+- 주간 지표(FR-14)의 '5벌' 단계 이름은 그대로 둔다(지표 정의는 이 요구사항 범위 밖).
+
+## FR-43 코디 공유 카드 (2026-12-11 추가)
+- 카드 이미지는 앱에서 만든다. 백엔드는 `GET /api/wears/week?date=`(그 주 월~일 착용 기록, 날짜별 옷, 서로 다른 옷 수, 기록한 날 수)만 더한다.
+- 기존 착용 기록 테이블(wear_records: user_id, clothes_id, worn_on)로 계산하므로 새 테이블이 없다.
