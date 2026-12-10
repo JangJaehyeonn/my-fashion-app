@@ -137,6 +137,33 @@ class WearIntegrationTest extends IntegrationTest {
         assertThat(wearRecordRepository.countByUserId(user.getId())).isZero();
     }
 
+    @Test
+    @DisplayName("FR-43 주간 기록: 그 주 7일을 날짜별로 주고 남의 기록은 안 보이며 date가 없으면 400")
+    void weekOfWears() throws Exception {
+        UUID mine = clothes(user, "니트");
+        UUID theirs = clothes(other, "슬랙스");
+        LocalDate monday = WearCalendar.weekStart(today).minusWeeks(1);
+        wear(ids(mine) + ",\"date\":\"" + monday + "\"}").andExpect(status().isOk());
+        String otherToken = jwtTokenProvider.createAccessToken(other.getId());
+        mockMvc.perform(post("/api/wears").header("Authorization", "Bearer " + otherToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(ids(theirs) + ",\"date\":\"" + monday + "\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/wears/week").param("date", monday.plusDays(4).toString())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.start").value(monday.toString()))
+                .andExpect(jsonPath("$.data.recordedDays").value(1))
+                .andExpect(jsonPath("$.data.distinctClothesCount").value(1))
+                .andExpect(jsonPath("$.data.days.length()").value(7))
+                .andExpect(jsonPath("$.data.days[0].clothes.length()").value(1))
+                .andExpect(jsonPath("$.data.days[0].clothes[0].id").value(mine.toString()))
+                .andExpect(jsonPath("$.data.days[0].clothes[0].name").value("니트"));
+
+        mockMvc.perform(get("/api/wears/week").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+
     private static User newUser(String nickname) {
         return User.builder().ageConfirmedAt(java.time.LocalDateTime.now())
                 .nickname(nickname)

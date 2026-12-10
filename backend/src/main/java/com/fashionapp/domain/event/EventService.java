@@ -46,6 +46,11 @@ public class EventService {
         recorder.record(userId, EventType.RESULT_SHARED, request == null ? Map.of() : request.props());
     }
 
+    /** FR-43: the app made an outfit share card. props carry kind, ratio and recordedDays only. */
+    public void shareCardCreated(UUID userId, ShareCardCreatedRequest request) {
+        recorder.record(userId, EventType.SHARE_CARD_CREATED, request == null ? Map.of() : request.props());
+    }
+
     /** Account deletion, inside its DB transaction. */
     public void deleteAll(UUID userId) {
         repository.deleteAllByUserId(userId);

@@ -66,6 +66,8 @@ public enum ErrorCode {
     CLOTHES_RECLASSIFY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 AI 분류를 할 수 없어요. 잠시 후 다시 시도하거나 직접 입력해 주세요."),
     INVALID_WEAR_REQUEST(HttpStatus.BAD_REQUEST, "입은 옷을 하나 이상 고르고, 날짜는 오늘이나 지난 날짜로 골라 주세요."),
     INVALID_WEAR_CLOTHES(HttpStatus.BAD_REQUEST, "내 옷장에 없는 옷이 있어 착용 기록을 남기지 않았어요."),
+    // FR-43 주간 착용 기록
+    INVALID_WEAR_WEEK_DATE(HttpStatus.BAD_REQUEST, "날짜를 YYYY-MM-DD 형식으로 보내 주세요."),
     // FR-11 살까 말까
     // FR-42: the closet (without the new piece) makes no combo yet
     CLOSET_TOO_SMALL(HttpStatus.BAD_REQUEST, "상의·하의·신발을 1벌씩 등록하면 비교할 수 있어요."),

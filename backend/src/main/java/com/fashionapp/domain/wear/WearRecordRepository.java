@@ -35,6 +35,9 @@ public interface WearRecordRepository extends JpaRepository<WearRecord, UUID> {
     @Query("select min(r.wornOn) from WearRecord r where r.userId = :userId")
     LocalDate findFirstWornOn(@Param("userId") UUID userId);
 
+    /** FR-43: the user's records for days in [from, to]. */
+    List<WearRecord> findByUserIdAndWornOnBetween(UUID userId, LocalDate from, LocalDate to);
+
     long countByUserIdAndWornOnBetween(UUID userId, LocalDate from, LocalDate to);
 
     long countByUserId(UUID userId);

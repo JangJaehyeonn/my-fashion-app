@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 public class WearController {
 
     private final WearService wearService;
+    private final WearWeekService wearWeekService;
 
     @PostMapping
     @PreAuthorize("isAuthenticated()")
@@ -28,5 +29,14 @@ public class WearController {
     public ResponseEntity<ApiResponse<WearSummaryResponse>> summary(
             @CurrentUser UserPrincipal userPrincipal) {
         return ResponseEntity.ok(ApiResponse.success(wearService.summary(userPrincipal.getId())));
+    }
+
+    /** FR-43: the Monday–Sunday week holding date (YYYY-MM-DD, required; missing or malformed is 400). */
+    @GetMapping("/week")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<WearWeekResponse>> week(
+            @CurrentUser UserPrincipal userPrincipal,
+            @RequestParam(value = "date", required = false) String date) {
+        return ResponseEntity.ok(ApiResponse.success(wearWeekService.week(userPrincipal.getId(), date)));
     }
 }

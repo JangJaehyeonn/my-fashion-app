@@ -93,4 +93,22 @@ class EventServiceTest {
 
         verify(recorder, org.mockito.Mockito.times(2)).record(userId, EventType.RESULT_SHARED, java.util.Map.of());
     }
+
+    @Test
+    @DisplayName("공유 카드는 SHARE_CARD_CREATED에 kind·ratio·recordedDays만 넘긴다")
+    void shareCardRecordsKindRatioDays() {
+        service.shareCardCreated(userId, new ShareCardCreatedRequest("week", "story", 4));
+
+        verify(recorder).record(userId, EventType.SHARE_CARD_CREATED,
+                java.util.Map.of("kind", "WEEK", "ratio", "STORY", "recordedDays", 4));
+    }
+
+    @Test
+    @DisplayName("모르는 kind·ratio, 범위 밖 recordedDays, 빈 본문은 props에서 빠진다")
+    void shareCardDropsInvalidValues() {
+        service.shareCardCreated(userId, new ShareCardCreatedRequest("닉네임", "../photo.jpg", 9));
+        service.shareCardCreated(userId, null);
+
+        verify(recorder, org.mockito.Mockito.times(2)).record(userId, EventType.SHARE_CARD_CREATED, java.util.Map.of());
+    }
 }

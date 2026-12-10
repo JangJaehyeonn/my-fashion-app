@@ -34,4 +34,13 @@ public class EventController {
         eventService.resultShared(userPrincipal.getId(), request);
         return ResponseEntity.ok(ApiResponse.success());
     }
+
+    /** FR-43 SHARE_CARD_CREATED: kind, ratio and recordedDays only, always 200 (recording is best-effort). */
+    @PostMapping("/share-card")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<Void>> shareCard(@CurrentUser UserPrincipal userPrincipal,
+                                                       @RequestBody(required = false) ShareCardCreatedRequest request) {
+        eventService.shareCardCreated(userPrincipal.getId(), request);
+        return ResponseEntity.ok(ApiResponse.success());
+    }
 }
