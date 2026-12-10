@@ -42,7 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -51,6 +53,9 @@ import com.fashionapp.ui.theme.WearonShapes
 
 // Same limit as the closet tab gallery picker
 private const val MAX_PICK = 10
+
+// ui-spec "보조 회색 글자"
+private val SubGray = Color(0xFF6B6458)
 
 /** FR-22: first-run onboarding shown while the closet has fewer than 5 pieces. */
 @Composable
@@ -99,6 +104,15 @@ fun OnboardingScreen(
             Text("WEARON", fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, color = WearonColors.Ink)
             Spacer(Modifier.height(40.dp))
             Text(state.title, fontSize = 22.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink, lineHeight = 30.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                state.description,
+                fontSize = 14.sp,
+                color = SubGray,
+                lineHeight = 20.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(8.dp))
             Text(
                 if (state.isComplete) "옷장과 비교해서 +N 코디를 알려드려요" else "갤러리에서 한 번에 여러 벌을 고를 수 있어요",
