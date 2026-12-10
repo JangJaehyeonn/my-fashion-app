@@ -35,8 +35,10 @@ class AppOpenViewModelTest {
     private val store = FakeAppOpenStore()
     private val clock = MutableClock(Instant.parse("2026-11-23T01:00:00Z"))
     private val vm by lazy {
+        val gate = fakeOnboardingGate()
         MainViewModel(
-            AuthRepository(FakeAuthApi(), FakeTokenStore()), AppOpenReporter(eventApi, store, clock), fakeOnboardingGate()
+            AuthRepository(FakeAuthApi(), FakeTokenStore()), AppOpenReporter(eventApi, store, clock), gate,
+            fakeUserSessionReset(gate)
         )
     }
 

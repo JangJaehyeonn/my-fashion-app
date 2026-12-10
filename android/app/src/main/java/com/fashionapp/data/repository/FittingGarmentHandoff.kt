@@ -16,6 +16,11 @@ class FittingGarmentHandoff @Inject constructor() {
     }
 
     fun take(): HandoffGarment? = pending.also { pending = null }
+
+    /** Session end: drops a photo the previous user handed over but never opened (see [UserSessionReset]). */
+    fun clear() {
+        pending = null
+    }
 }
 
 /** A garment photo (JPEG bytes) and its description for the try-on request. */

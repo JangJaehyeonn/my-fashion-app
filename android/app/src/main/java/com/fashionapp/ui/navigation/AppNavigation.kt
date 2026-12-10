@@ -9,6 +9,7 @@ import com.fashionapp.data.model.MSG_AGREE_REQUIRED
 import com.fashionapp.data.repository.AppOpenReporter
 import com.fashionapp.data.repository.AuthRepository
 import com.fashionapp.data.repository.OnboardingGate
+import com.fashionapp.data.repository.UserSessionReset
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +30,8 @@ sealed class NavEvent {
 class MainViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val appOpenReporter: AppOpenReporter,
-    private val onboardingGate: OnboardingGate
+    private val onboardingGate: OnboardingGate,
+    private val userSessionReset: UserSessionReset
 ) : ViewModel() {
 
     // Channel: 화면(NavHost)이 준비되기 전에 보낸 이동 이벤트도 버리지 않고 준비된 뒤 전달
@@ -159,7 +161,7 @@ class MainViewModel @Inject constructor(
             _ageGateError.value = null
             authRepository.deleteAccount()
                 .onSuccess {
-                    resetAgeCheck()
+                    endSession()
                     _loginMessage.value = "만 14세 미만은 가입할 수 없어요."
                     _navEvent.send(NavEvent.ToLogin)
                 }
@@ -175,10 +177,22 @@ class MainViewModel @Inject constructor(
         _ageGateAgreements.value = Agreements()
     }
 
+    /**
+     * FR-19 (#114): session end (logout, account deletion, under-14 decline, start without a token).
+     * Drops every per-user state kept outside the screens so the next account starts empty.
+     * The screens' own state is dropped by the navigation to the login screen (resetToLogin).
+     */
+    fun endSession() {
+        resetAgeCheck()
+        userSessionReset.clearUserState()
+    }
+
     fun checkLoginState(onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val token = authRepository.accessToken.firstOrNull()
-            onResult(token != null)
+            val loggedIn = authRepository.accessToken.firstOrNull() != null
+            // The token may have expired (refresh failed) while the process kept the previous user's state
+            if (!loggedIn) endSession()
+            onResult(loggedIn)
         }
     }
 
