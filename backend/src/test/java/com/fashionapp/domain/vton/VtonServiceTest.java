@@ -1,0 +1,231 @@
+package com.fashionapp.domain.vton;
+
+import com.fashionapp.domain.consent.ConsentType;
+import com.fashionapp.domain.event.EventRecorder;
+import com.fashionapp.domain.event.EventType;
+import com.fashionapp.domain.user.User;
+import com.fashionapp.domain.user.UserRepository;
+import com.fashionapp.global.exception.CustomException;
+import com.fashionapp.global.exception.ErrorCode;
+import com.fashionapp.infra.AiServerClient;
+import com.fashionapp.infra.AiVtonResponse;
+import com.fashionapp.infra.ImageStorage;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+/**
+ * FR-37 virtual fitting rules with a fixed clock and a mocked AI server: weekly limit (successes only),
+ * result reuse per user, photos and engine/model. Redis is an in-memory map behind a mocked template.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class VtonServiceTest {
+
+    // 2026-12-10 (Thu) 12:00 KST
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-10T03:00:00Z"), ZoneOffset.UTC);
+    private static final byte[] PERSON = {1, 2, 3};
+    private static final byte[] GARMENT = {4, 5, 6};
+
+    @Mock UserRepository userRepository;
+    @Mock AiServerClient aiServerClient;
+    @Mock ImageStorage imageStorage;
+    @Mock EventRecorder eventRecorder;
+    @Mock RedisTemplate<String, String> redisTemplate;
+    @Mock ValueOperations<String, String> ops;
+
+    private final Map<String, String> redis = new HashMap<>();
+    private final UUID userId = UUID.randomUUID();
+    private final UUID otherUserId = UUID.randomUUID();
+    private int stored;
+
+    @BeforeEach
+    void setUp() {
+        given(redisTemplate.opsForValue()).willReturn(ops);
+        given(ops.get(anyString())).willAnswer(inv -> redis.get(inv.<String>getArgument(0)));
+        given(ops.increment(anyString())).willAnswer(inv -> {
+            long next = Long.parseLong(redis.getOrDefault(inv.<String>getArgument(0), "0")) + 1;
+            redis.put(inv.getArgument(0), String.valueOf(next));
+            return next;
+        });
+        org.mockito.Mockito.doAnswer(inv -> redis.put(inv.getArgument(0), inv.getArgument(1)))
+                .when(ops).set(anyString(), anyString(), any(Duration.class));
+
+        given(userRepository.findById(userId)).willReturn(Optional.of(consentedUser(userId)));
+        given(userRepository.findById(otherUserId)).willReturn(Optional.of(consentedUser(otherUserId)));
+        given(imageStorage.storeBytes(any(), anyString(), eq("vton"), any())).willAnswer(inv -> "vton/result-" + (++stored) + ".png");
+        given(imageStorage.resolveUrl(anyString())).willAnswer(inv -> "https://img/" + inv.getArgument(0));
+        aiSucceeds();
+    }
+
+    private VtonService service(String engine, String model) {
+        return new VtonService(userRepository, aiServerClient, imageStorage, eventRecorder,
+                new VtonWeeklyLimiter(redisTemplate, CLOCK, 3),
+                new VtonResultCache(redisTemplate, Duration.ofDays(7), engine, model));
+    }
+
+    private VtonService service() {
+        return service("gemini", "gemini-2.5-flash-image");
+    }
+
+    private static User consentedUser(UUID id) {
+        User user = User.builder().nickname("t").provider(User.AuthProvider.google).providerId("p-" + id).build();
+        ReflectionTestUtils.setField(user, "id", id);
+        user.grantVtonConsent(LocalDateTime.now(CLOCK), ConsentType.VTON.currentVersion());
+        return user;
+    }
+
+    private void aiSucceeds() {
+        AiVtonResponse response = new AiVtonResponse();
+        ReflectionTestUtils.setField(response, "resultImageBase64", Base64.getEncoder().encodeToString(new byte[]{9}));
+        given(aiServerClient.virtualTryOn(any(), any(), anyString())).willReturn(CompletableFuture.completedFuture(response));
+    }
+
+    private VtonResponse tryOn(VtonService service, UUID user, byte[] person, byte[] garment) {
+        return service.tryOn(user, new MockMultipartFile("personImage", "p.jpg", "image/jpeg", person),
+                new MockMultipartFile("garmentImage", "g.jpg", "image/jpeg", garment), "");
+    }
+
+    @Test
+    @DisplayName("성공 3회 뒤 4번째 요청은 외부 호출 없이 429 VTON_WEEKLY_LIMIT, 응답마다 남은 횟수를 담는다")
+    void weeklyLimitBlocksWithoutExternalCall() {
+        VtonService service = service();
+        assertThat(service.quota(userId).remainingThisWeek()).isEqualTo(3);
+
+        assertThat(tryOn(service, userId, new byte[]{1}, GARMENT).getRemainingThisWeek()).isEqualTo(2);
+        assertThat(tryOn(service, userId, new byte[]{2}, GARMENT).getRemainingThisWeek()).isEqualTo(1);
+        assertThat(tryOn(service, userId, new byte[]{3}, GARMENT).getRemainingThisWeek()).isEqualTo(0);
+
+        assertThatThrownBy(() -> tryOn(service, userId, new byte[]{4}, GARMENT))
+                .isInstanceOfSatisfying(CustomException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_WEEKLY_LIMIT));
+        verify(aiServerClient, times(3)).virtualTryOn(any(), any(), anyString());
+        assertThat(service.quota(userId).remainingThisWeek()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("외부 합성이 실패하면 한도를 쓰지 않고 결과도 저장하지 않는다")
+    void failedSynthesisDoesNotCount() {
+        given(aiServerClient.virtualTryOn(any(), any(), anyString()))
+                .willReturn(CompletableFuture.failedFuture(new CustomException(ErrorCode.AI_SERVER_TIMEOUT)));
+        VtonService service = service();
+
+        assertThatThrownBy(() -> tryOn(service, userId, PERSON, GARMENT)).isInstanceOfSatisfying(CustomException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.AI_SERVER_TIMEOUT));
+
+        assertThat(service.quota(userId).remainingThisWeek()).isEqualTo(3);
+        verify(imageStorage, never()).storeBytes(any(), anyString(), anyString(), any());
+        verify(eventRecorder, never()).record(any(), eq(EventType.VTON_USED));
+    }
+
+    @Test
+    @DisplayName("같은 사용자·같은 두 사진·같은 엔진/모델 재요청은 외부 호출 없이 이전 결과, 한도를 쓰지 않는다")
+    void sameRequestReusesResult() {
+        VtonService service = service();
+        VtonResponse first = tryOn(service, userId, PERSON, GARMENT);
+        VtonResponse again = tryOn(service, userId, PERSON.clone(), GARMENT.clone());
+
+        assertThat(again.getResultImageUrl()).isEqualTo(first.getResultImageUrl());
+        assertThat(again.getRemainingThisWeek()).isEqualTo(2);
+        verify(aiServerClient, times(1)).virtualTryOn(any(), any(), anyString());
+        verify(imageStorage, times(1)).storeBytes(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("한도를 다 써도 이미 만든 결과는 다시 받을 수 있다")
+    void reuseWorksAtZeroRemaining() {
+        VtonService service = service();
+        tryOn(service, userId, PERSON, GARMENT);
+        tryOn(service, userId, new byte[]{7}, GARMENT);
+        tryOn(service, userId, new byte[]{8}, GARMENT);
+
+        VtonResponse reused = tryOn(service, userId, PERSON, GARMENT);
+        assertThat(reused.getRemainingThisWeek()).isEqualTo(0);
+        verify(aiServerClient, times(3)).virtualTryOn(any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("다른 사용자는 같은 사진이라도 이전 결과를 받지 않는다")
+    void otherUserDoesNotGetResult() {
+        VtonService service = service();
+        VtonResponse mine = tryOn(service, userId, PERSON, GARMENT);
+        VtonResponse theirs = tryOn(service, otherUserId, PERSON, GARMENT);
+
+        assertThat(theirs.getResultImageUrl()).isNotEqualTo(mine.getResultImageUrl());
+        verify(aiServerClient, times(2)).virtualTryOn(any(), any(), anyString());
+        assertThat(service.quota(otherUserId).remainingThisWeek()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("사진 하나가 다르거나 엔진·모델이 다르면 다시 합성한다")
+    void differentPhotoOrModelIsNotReused() {
+        tryOn(service(), userId, PERSON, GARMENT);
+        tryOn(service(), userId, PERSON, new byte[]{4, 5, 7});
+        tryOn(service("gemini", "gemini-3-pro-image"), userId, PERSON, GARMENT);
+        tryOn(service("idm", "gemini-2.5-flash-image"), userId, PERSON, GARMENT);
+
+        verify(aiServerClient, times(4)).virtualTryOn(any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("재사용 키에는 사용자 id와 사진 해시만 있고 7일 뒤 지운다")
+    void reuseKeyHasUserIdAndExpiresInSevenDays() {
+        tryOn(service(), userId, PERSON, GARMENT);
+
+        String expectedPrefix = "vton:result:" + userId + ":" + VtonResultCache.sha256(PERSON) + ":"
+                + VtonResultCache.sha256(GARMENT) + ":";
+        verify(ops).set(org.mockito.ArgumentMatchers.startsWith(expectedPrefix), eq("vton/result-1.png"),
+                eq(Duration.ofDays(7)));
+    }
+
+    @Test
+    @DisplayName("옛 버전(Hugging Face) 동의만 있으면 403이고 외부 호출이 없다")
+    void outdatedConsentIsForbidden() {
+        User user = User.builder().nickname("t").provider(User.AuthProvider.google).providerId("old")
+                .vtonConsentAt(LocalDateTime.now(CLOCK)).build();
+        given(userRepository.findById(userId)).willReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> tryOn(service(), userId, PERSON, GARMENT)).isInstanceOfSatisfying(CustomException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_CONSENT_REQUIRED));
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("엔진 태그: gemini는 모델까지, idm·빈 값은 엔진 이름만")
+    void engineTag() {
+        assertThat(VtonResultCache.engineTag("gemini", "gemini-3-pro-image")).isEqualTo("gemini/gemini-3-pro-image");
+        assertThat(VtonResultCache.engineTag("Gemini", " ")).isEqualTo("gemini/gemini-2.5-flash-image");
+        assertThat(VtonResultCache.engineTag("", "gemini-3-pro-image")).isEqualTo("idm");
+    }
+}

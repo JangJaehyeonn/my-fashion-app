@@ -16,6 +16,10 @@ TRYON_PROMPT = (
     "Create one photo of the same person wearing the garment from the second image. "
     "Keep the person's face, body shape, pose and the background exactly as in the first image. "
     "Keep the garment's color, pattern and logos exactly as in the second image. "
+    # FR-37: garment photos are often shopping app screenshots; hearts, counters and buttons leaked into results
+    "From the second image use only the garment itself. Do not put any app screen elements from it into the result: "
+    "no text, prices, icons, buttons, heart icons, numbers or screen borders. "
+    "The result is a single photo with the same framing and aspect ratio as the first image. "
     "Return only the edited photo."
 )
 

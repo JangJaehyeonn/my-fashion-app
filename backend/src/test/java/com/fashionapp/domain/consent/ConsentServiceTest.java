@@ -121,4 +121,31 @@ class ConsentServiceTest {
         assertThat(captor.getAllValues()).extracting(ConsentRecord::getAgreedAt).containsExactly(NOW, NOW, ageAt);
         assertThat(captor.getAllValues()).allMatch(r -> r.getUserId().equals(userId) && r.isActive());
     }
+
+    @Test
+    @DisplayName("FR-37: 옛 버전(Hugging Face) 동의 이력은 철회하고 현재 버전으로 새 이력을 만든다")
+    void ensureAgreedToCurrentVersionReplacesOutdatedRecord() {
+        ConsentRecord outdated = ConsentRecord.agreed(userId, ConsentType.VTON, "1", NOW.minusDays(3));
+        given(repository.findByUserIdAndConsentTypeAndRevokedAtIsNull(userId, ConsentType.VTON)).willReturn(List.of(outdated));
+
+        service.ensureAgreedToCurrentVersion(userId, ConsentType.VTON, NOW);
+
+        assertThat(outdated.getRevokedAt()).isEqualTo(NOW);
+        ArgumentCaptor<ConsentRecord> captor = ArgumentCaptor.forClass(ConsentRecord.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getVersion()).isEqualTo("google-gemini-2026-12");
+        assertThat(captor.getValue().isActive()).isTrue();
+    }
+
+    @Test
+    @DisplayName("FR-37: 현재 버전 동의 이력이 있으면 새로 만들지 않는다")
+    void ensureAgreedToCurrentVersionIsIdempotent() {
+        ConsentRecord current = ConsentRecord.agreed(userId, ConsentType.VTON, ConsentType.VTON.currentVersion(), NOW);
+        given(repository.findByUserIdAndConsentTypeAndRevokedAtIsNull(userId, ConsentType.VTON)).willReturn(List.of(current));
+
+        service.ensureAgreedToCurrentVersion(userId, ConsentType.VTON, NOW);
+
+        verify(repository, never()).save(any());
+        assertThat(current.isActive()).isTrue();
+    }
 }

@@ -10,7 +10,8 @@ public enum ConsentType {
     TERMS("1"),
     PRIVACY("1"),
     AGE_OVER_14("1"),
-    VTON("1");
+    // FR-37: photos now go to Google (Gemini API, US) instead of Hugging Face; earlier agreements must be renewed
+    VTON("google-gemini-2026-12");
 
     /** Version written for rows migrated from users.age_confirmed_at / users.vton_consent_at (text unknown). */
     public static final String LEGACY_VERSION = "legacy";

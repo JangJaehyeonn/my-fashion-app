@@ -139,6 +139,15 @@ wearon:
     daily-limit: ${WEARON_PURCHASE_DAILY_LIMIT:30}
     # FR-12 30분 지난 임시 사진을 지우는 스케줄러 간격 (ISO-8601 기간)
     cleanup-delay: PT1M
+  vton:
+    # FR-37 사용자당 한 주(월요일 0시~일요일, 한국 시간)에 성공한 가상 피팅 횟수. 넘으면 429 VTON_WEEKLY_LIMIT
+    weekly-limit: ${WEARON_VTON_WEEKLY_LIMIT:3}
+    # FR-37 결과 재사용 키에 넣는 엔진·모델. AI 서버와 같은 변수 이름(VTON_ENGINE, VTON_GEMINI_MODEL)과 기본값을 쓴다.
+    # 백엔드 환경에도 AI 서버와 같은 값을 넣어야 엔진을 바꿨을 때 옛 엔진 결과를 다시 쓰지 않는다 (docs/adr/0031)
+    engine: ${VTON_ENGINE:idm}
+    gemini-model: ${VTON_GEMINI_MODEL:gemini-2.5-flash-image}
+    # 같은 사진으로 만든 결과를 다시 돌려주는 기간
+    reuse-ttl: P7D
   revival:
     # FR-29 이 일수 이상 착용 기록이 없는(착용 기록이 없으면 등록일 기준) 분류된 옷을 '오래 안 입은 옷'으로 본다
     unworn-days: ${WEARON_REVIVAL_UNWORN_DAYS:60}

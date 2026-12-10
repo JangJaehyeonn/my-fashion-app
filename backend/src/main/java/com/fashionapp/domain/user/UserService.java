@@ -71,9 +71,9 @@ public class UserService {
     public UserResponse grantVtonConsent(UUID userId) {
         User user = userRepository.findById(userId).orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
         if (!user.hasVtonConsent()) {
-            user.grantVtonConsent(LocalDateTime.now(clock));
+            user.grantVtonConsent(LocalDateTime.now(clock), ConsentType.VTON.currentVersion());
         }
-        consentService.ensureAgreed(userId, ConsentType.VTON, user.getVtonConsentAt());
+        consentService.ensureAgreedToCurrentVersion(userId, ConsentType.VTON, user.getVtonConsentAt());
         return UserResponse.from(user);
     }
 

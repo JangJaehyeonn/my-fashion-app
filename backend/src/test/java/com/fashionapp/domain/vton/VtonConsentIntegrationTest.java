@@ -93,6 +93,29 @@ class VtonConsentIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    @DisplayName("FR-37: 옛 버전(Hugging Face) 동의만 있으면 미동의로 보고 403, 다시 동의하면 현재 버전이 저장된다")
+    void outdatedConsentMustBeRenewed() throws Exception {
+        user.grantVtonConsent(java.time.LocalDateTime.of(2026, 11, 1, 9, 0), null);
+        userRepository.save(user);
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", token))
+                .andExpect(jsonPath("$.data.vtonConsentAt").doesNotExist());
+        tryOn().andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("VTON_CONSENT_REQUIRED"));
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString());
+
+        mockMvc.perform(post("/api/users/me/consents/vton").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.vtonConsentAt").exists());
+        User renewed = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(renewed.getVtonConsentVersion()).isEqualTo("google-gemini-2026-12");
+        assertThat(renewed.getVtonConsentAt()).isAfter(java.time.LocalDateTime.of(2026, 11, 1, 9, 0));
+        tryOn().andExpect(status().isOk()).andExpect(jsonPath("$.data.remainingThisWeek").isNumber());
+        mockMvc.perform(get("/api/vton/quota").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.remainingThisWeek").isNumber());
+    }
+
+    @Test
     @DisplayName("다시 동의해도 최초 동의 시각은 바뀌지 않는다")
     void regrantKeepsFirstTimestamp() throws Exception {
         mockMvc.perform(post("/api/users/me/consents/vton").header("Authorization", token)).andExpect(status().isOk());
