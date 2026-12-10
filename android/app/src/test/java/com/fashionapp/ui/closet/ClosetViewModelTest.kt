@@ -84,6 +84,7 @@ class ClosetViewModelTest {
         vm.grid.launchIn(backgroundScope)
         vm.summary.launchIn(backgroundScope)
         vm.countByCategory.launchIn(backgroundScope)
+        vm.body.launchIn(backgroundScope)
         advanceUntilIdle()
         return vm
     }
@@ -511,10 +512,7 @@ class ClosetViewModelTest {
 
     private fun TestScope.offline(): ClosetViewModel {
         clothesApi.failList = true
-        val vm = loaded()
-        vm.body.launchIn(backgroundScope)
-        advanceUntilIdle()
-        return vm
+        return loaded()
     }
 
     @Test
@@ -605,7 +603,6 @@ class ClosetViewModelTest {
     @Test
     fun `a failed reload keeps the loaded pieces and shows a toast`() = runTest(dispatcher) {
         val vm = loaded()
-        vm.body.launchIn(backgroundScope)
         clothesApi.failList = true
 
         vm.loadClothes()
