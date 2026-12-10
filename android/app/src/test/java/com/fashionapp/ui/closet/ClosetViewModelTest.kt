@@ -89,6 +89,7 @@ class ClosetViewModelTest {
         vm.summary.launchIn(backgroundScope)
         vm.countByCategory.launchIn(backgroundScope)
         vm.body.launchIn(backgroundScope)
+        vm.nextBestRows.launchIn(backgroundScope)
         advanceUntilIdle()
         return vm
     }
@@ -814,8 +815,6 @@ class ClosetViewModelTest {
             NextBest(ClothesCategory.BOTTOM, 2, 1)
         )
         val vm = loaded()
-        vm.nextBestRows.launchIn(backgroundScope)
-        advanceUntilIdle()
 
         assertEquals(
             listOf(
