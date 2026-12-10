@@ -73,7 +73,7 @@ data class UserProfile(
     val preferredStyles: List<String>? = null,
     // 만 14세 이상 확인 시각. null이면 미확인 → 확인 화면(소셜 첫 가입·기존 사용자)
     val ageConfirmedAt: String? = null,
-    // 가상 피팅 사진 전송(Hugging Face) 동의 시각. null이면 미동의
+    // 가상 피팅 사진 전송(Google Gemini API) 동의 시각. null이면 미동의 — 옛 안내문(FR-37 이전)에만 동의했어도 서버가 null로 준다
     val vtonConsentAt: String? = null,
     // FR-28 "HH:mm" (null = not set; the server uses 08:00 / 19:00) and WALK/TRANSIT/CAR
     val commuteOutAt: String? = null,
@@ -174,7 +174,14 @@ data class StyleDiagnosis(
 
 // Virtual try-on
 data class VtonResult(
-    val resultImageUrl: String
+    val resultImageUrl: String,
+    // FR-37: successful fittings left this week after this request (null = unknown)
+    val remainingThisWeek: Int? = null
+)
+
+// FR-37: GET /api/vton/quota
+data class VtonQuota(
+    val remainingThisWeek: Int? = null
 )
 
 // Closet (옷장)

@@ -3,6 +3,7 @@ package com.fashionapp.ui.mypage
 import androidx.compose.ui.platform.LocalContext
 import com.fashionapp.data.model.LegalPage
 import com.fashionapp.ui.signup.openLegalPage
+import com.fashionapp.ui.fitting.FittingCopy
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -93,11 +94,7 @@ fun MyPageScreen(
             onDismissRequest = { showRevokeDialog = false },
             title = { Text("사진 전송 동의 철회") },
             text = {
-                Text(
-                    "철회하면 가상 피팅을 쓸 때 다시 동의해야 해요. 이미 외부 서비스로 보낸 사진에는 영향이 없어요.",
-                    fontSize = 14.sp,
-                    color = WearonColors.Ink
-                )
+                Text(FittingCopy.REVOKE_BODY, fontSize = 14.sp, color = WearonColors.Ink)
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -243,7 +240,10 @@ fun MyPageScreen(
                 }
                 // 동의한 사용자에게만 표시
                 if (profile?.vtonConsentAt != null) {
-                    MenuRow(label = "가상 피팅 사진 전송 동의 철회") { showRevokeDialog = true }
+                    MenuRow(
+                        label = FittingCopy.REVOKE_MENU_LABEL,
+                        description = FittingCopy.REVOKE_MENU_DESCRIPTION
+                    ) { showRevokeDialog = true }
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(WearonColors.Line))
                 }
                 // 서버가 로그인 없이 보여주는 정적 페이지 (릴리즈/디버그 빌드의 서버 주소 기준)
@@ -453,15 +453,19 @@ private fun SwitchRow(label: String, description: String, checked: Boolean, onCh
 }
 
 @Composable
-private fun MenuRow(label: String, color: Color = WearonColors.Ink, onClick: () -> Unit) {
+private fun MenuRow(label: String, color: Color = WearonColors.Ink, description: String? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
+            .padding(horizontal = 16.dp, vertical = if (description == null) 15.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = 14.sp, color = color, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp, color = color)
+            // FR-37: e.g. where the fitting photos go
+            description?.let { Text(it, fontSize = 12.sp, color = WearonColors.SubText) }
+        }
         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = WearonColors.BeigeDeep, modifier = Modifier.size(20.dp))
     }
 }

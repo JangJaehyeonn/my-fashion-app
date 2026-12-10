@@ -81,6 +81,7 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel()) {
     val isProcessing by viewModel.isProcessing.collectAsState()
     val result by viewModel.result.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+    val remainingThisWeek by viewModel.remainingThisWeek.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -118,6 +119,7 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel()) {
     val isSavingConsent by viewModel.isSavingConsent.collectAsState()
     LaunchedEffect(Unit) {
         viewModel.refreshConsent()
+        viewModel.refreshQuota()
         viewModel.takeHandedOffGarment()
     }
 
@@ -276,7 +278,8 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel()) {
 
             // 3. 피팅
             Spacer(Modifier.height(24.dp))
-            val canTryOn = !isProcessing && garment != null && personImageUri != null
+            // FR-37: 0 fittings left this week → disabled
+            val canTryOn = FittingCopy.canStart(isProcessing, garment != null, personImageUri != null, remainingThisWeek)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -292,13 +295,18 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel()) {
                     Text("가상 피팅 시작", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
             }
+            remainingThisWeek?.let { remaining ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    FittingCopy.remainingLabel(remaining),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = WearonColors.Ink
+                )
+            }
             // 상시 안내 — 첫 사용 동의 화면과 별개로 매번 보이게
             Spacer(Modifier.height(10.dp))
-            Text(
-                "전신 사진과 옷 사진은 합성을 위해 외부 AI 서비스(Hugging Face)로 전송돼요. 마이 탭에서 동의를 철회할 수 있어요.",
-                fontSize = 12.sp,
-                color = WearonColors.SubText
-            )
+            Text(FittingCopy.TRANSFER_NOTICE, fontSize = 12.sp, color = WearonColors.SubText)
             if (isProcessing) {
                 Spacer(Modifier.height(10.dp))
                 Text("가상 피팅 생성 중입니다. 최대 1~2분 정도 걸릴 수 있어요.", fontSize = 12.sp, color = WearonColors.SubText)
@@ -407,18 +415,8 @@ private fun PhotoSlot(
 private fun VtonConsentDialog(isSaving: Boolean, onAgree: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("사진 전송 동의") },
-        text = {
-            Text(
-                "가상 피팅은 전신 사진과 옷 사진을 Hugging Face의 공개 AI 서비스(미국)로 보내 합성해요.\n\n" +
-                    "• Wearon은 원본 전신 사진을 저장하지 않고 합성 결과만 저장해요.\n" +
-                    "• 보낸 사진은 해당 외부 서비스에 남을 수 있고, 그 보관은 운영사 정책을 따라요.\n" +
-                    "• 동의하지 않으면 가상 피팅만 쓸 수 없고 다른 기능은 그대로 쓸 수 있어요.\n" +
-                    "• 마이 탭에서 언제든 동의를 철회할 수 있어요.",
-                fontSize = 14.sp,
-                color = WearonColors.Ink
-            )
-        },
+        title = { Text(FittingCopy.CONSENT_TITLE) },
+        text = { Text(FittingCopy.CONSENT_BODY, fontSize = 14.sp, color = WearonColors.Ink) },
         confirmButton = {
             TextButton(enabled = !isSaving, onClick = onAgree) {
                 if (isSaving) {

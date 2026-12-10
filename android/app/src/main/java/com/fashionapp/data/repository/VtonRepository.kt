@@ -18,4 +18,9 @@ class VtonRepository @Inject constructor(
     ): Result<VtonResult> = runCatching {
         vtonApi.tryOn(personImage, garmentImage, garmentDesc).data ?: error("가상 피팅 실패")
     }
+
+    /** FR-37: fittings left this week; null when the server does not know. */
+    suspend fun remainingThisWeek(): Result<Int?> = runCatching {
+        vtonApi.quota().data?.remainingThisWeek
+    }
 }

@@ -90,8 +90,12 @@ class VtonServiceTest {
     }
 
     private VtonService service(String engine, String model) {
+        return service(engine, model, 3);
+    }
+
+    private VtonService service(String engine, String model, int weeklyLimit) {
         return new VtonService(userRepository, aiServerClient, imageStorage, eventRecorder,
-                new VtonWeeklyLimiter(redisTemplate, CLOCK, 3),
+                new VtonWeeklyLimiter(redisTemplate, CLOCK, weeklyLimit),
                 new VtonResultCache(redisTemplate, Duration.ofDays(7), engine, model));
     }
 
@@ -190,10 +194,10 @@ class VtonServiceTest {
     @Test
     @DisplayName("사진 하나가 다르거나 엔진·모델이 다르면 다시 합성한다")
     void differentPhotoOrModelIsNotReused() {
-        tryOn(service(), userId, PERSON, GARMENT);
-        tryOn(service(), userId, PERSON, new byte[]{4, 5, 7});
-        tryOn(service("gemini", "gemini-3-pro-image"), userId, PERSON, GARMENT);
-        tryOn(service("idm", "gemini-2.5-flash-image"), userId, PERSON, GARMENT);
+        tryOn(service("gemini", "gemini-2.5-flash-image", 10), userId, PERSON, GARMENT);
+        tryOn(service("gemini", "gemini-2.5-flash-image", 10), userId, PERSON, new byte[]{4, 5, 7});
+        tryOn(service("gemini", "gemini-3-pro-image", 10), userId, PERSON, GARMENT);
+        tryOn(service("idm", "gemini-2.5-flash-image", 10), userId, PERSON, GARMENT);
 
         verify(aiServerClient, times(4)).virtualTryOn(any(), any(), anyString());
     }

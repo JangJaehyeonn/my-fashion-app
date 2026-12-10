@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fashionapp.data.api.httpStatus
 import com.fashionapp.data.image.VtonUploadParts
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.AuthRepository
@@ -16,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import javax.inject.Inject
 
@@ -26,6 +29,9 @@ sealed interface GarmentSource {
     // FR-18 "입어보기": the compressed purchase check photo (JPEG)
     class Photo(val jpeg: ByteArray) : GarmentSource
 }
+
+/** The multipart request of one fitting. */
+class VtonParts(val person: MultipartBody.Part, val garment: MultipartBody.Part, val description: RequestBody)
 
 @HiltViewModel
 class FittingViewModel @Inject constructor(
@@ -54,28 +60,52 @@ class FittingViewModel @Inject constructor(
     private val _isSavingConsent = MutableStateFlow(false)
     val isSavingConsent = _isSavingConsent.asStateFlow()
 
-    // 화면에 들어올 때마다 — 마이 탭에서 철회했을 수 있으므로
+    // FR-37: successful fittings left this week (null = not loaded yet or unknown → start stays enabled)
+    private val _remainingThisWeek = MutableStateFlow<Int?>(null)
+    val remainingThisWeek = _remainingThisWeek.asStateFlow()
+
+    // 화면에 들어올 때마다 — 마이 탭에서 철회했을 수 있으므로.
+    // FR-37: 옛 안내문(Hugging Face)에만 동의한 사용자는 서버가 vtonConsentAt을 null로 줘서 동의 화면이 다시 뜬다
     fun refreshConsent() {
         viewModelScope.launch {
             authRepository.getMyProfile().onSuccess { _hasConsent.value = it.vtonConsentAt != null }
         }
     }
 
-    /** "가상 피팅 시작": 동의했으면 바로 진행, 아니면(또는 확인 전이면) 동의 화면 */
+    /** FR-37: '이번 주 남은 피팅 N회' when the screen opens. */
+    fun refreshQuota() {
+        viewModelScope.launch {
+            vtonRepository.remainingThisWeek().onSuccess { _remainingThisWeek.value = it }
+        }
+    }
+
+    /** "가상 피팅 시작": 이번 주 횟수를 다 썼으면 안내, 동의했으면 바로 진행, 아니면(또는 확인 전이면) 동의 화면 */
     fun requestTryOn(context: Context) {
-        if (_hasConsent.value == true) tryOn(context) else _showConsentDialog.value = true
+        requestTryOn { tryOn(context) }
+    }
+
+    internal fun requestTryOn(start: () -> Unit) {
+        when {
+            _remainingThisWeek.value == 0 -> _errorMessage.value = FittingCopy.MSG_WEEKLY_LIMIT
+            _hasConsent.value == true -> start()
+            else -> _showConsentDialog.value = true
+        }
     }
 
     fun dismissConsent() { _showConsentDialog.value = false }
 
     fun agreeAndTryOn(context: Context) {
+        agreeAndThen { tryOn(context) }
+    }
+
+    internal fun agreeAndThen(next: () -> Unit) {
         viewModelScope.launch {
             _isSavingConsent.value = true
             authRepository.grantVtonConsent()
                 .onSuccess {
                     _hasConsent.value = true
                     _showConsentDialog.value = false
-                    tryOn(context)
+                    next()
                 }
                 .onFailure { _errorMessage.value = "동의를 저장하지 못했어요. 다시 시도해 주세요." }
             _isSavingConsent.value = false
@@ -149,31 +179,51 @@ class FittingViewModel @Inject constructor(
             return
         }
 
+        submit {
+            // FR-18: every photo is a compressed JPEG with EXIF rotation applied
+            val personPart = uploadParts.person { context.contentResolver.openInputStream(personUri) }
+            val garmentPart = when (garment) {
+                is GarmentSource.Local -> uploadParts.garment { context.contentResolver.openInputStream(garment.uri) }
+                is GarmentSource.Photo -> uploadParts.compressedGarment(garment.jpeg)
+                is GarmentSource.Remote ->
+                    uploadParts.garment(productPageRepository.downloadImage(garment.imageUrl).getOrThrow().bytes)
+            }
+            VtonParts(personPart, garmentPart, _garmentDesc.value.toRequestBody("text/plain".toMediaType()))
+        }
+    }
+
+    internal fun submit(buildParts: suspend () -> VtonParts) {
         viewModelScope.launch {
             _isProcessing.value = true
             runCatching {
-                // FR-18: every photo is a compressed JPEG with EXIF rotation applied
-                val personPart = uploadParts.person { context.contentResolver.openInputStream(personUri) }
-                val garmentPart = when (garment) {
-                    is GarmentSource.Local -> uploadParts.garment { context.contentResolver.openInputStream(garment.uri) }
-                    is GarmentSource.Photo -> uploadParts.compressedGarment(garment.jpeg)
-                    is GarmentSource.Remote ->
-                        uploadParts.garment(productPageRepository.downloadImage(garment.imageUrl).getOrThrow().bytes)
-                }
-                val descBody = _garmentDesc.value.toRequestBody("text/plain".toMediaType())
-                vtonRepository.tryOn(personPart, garmentPart, descBody).getOrThrow()
+                val parts = buildParts()
+                vtonRepository.tryOn(parts.person, parts.garment, parts.description).getOrThrow()
             }.onSuccess {
                 _result.value = it
-            }.onFailure {
-                if ((it as? retrofit2.HttpException)?.code() == 403) {
-                    // 다른 기기에서 철회했거나 동의 정보가 없는 경우 — 동의 화면을 다시 띄움
-                    _hasConsent.value = false
-                    _showConsentDialog.value = true
-                } else {
-                    _errorMessage.value = it.message ?: "가상 피팅에 실패했어요."
-                }
-            }
+                it.remainingThisWeek?.let { remaining -> _remainingThisWeek.value = remaining }
+            }.onFailure(::onTryOnFailure)
             _isProcessing.value = false
         }
+    }
+
+    private fun onTryOnFailure(e: Throwable) {
+        when (e.httpStatus) {
+            // 다른 기기에서 철회했거나, 동의 정보가 없거나, 옛 안내문에만 동의한 경우(FR-37) — 동의 화면을 다시 띄움
+            HTTP_FORBIDDEN -> {
+                _hasConsent.value = false
+                _showConsentDialog.value = true
+            }
+            // FR-37: 429 VTON_WEEKLY_LIMIT — the only 429 of /api/vton
+            HTTP_TOO_MANY -> {
+                _remainingThisWeek.value = 0
+                _errorMessage.value = FittingCopy.MSG_WEEKLY_LIMIT
+            }
+            else -> _errorMessage.value = e.message ?: "가상 피팅에 실패했어요."
+        }
+    }
+
+    private companion object {
+        const val HTTP_FORBIDDEN = 403
+        const val HTTP_TOO_MANY = 429
     }
 }

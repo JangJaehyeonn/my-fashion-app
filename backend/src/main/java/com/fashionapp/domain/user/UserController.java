@@ -38,7 +38,7 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success());
     }
 
-    // 가상 피팅: 전신 사진이 Hugging Face 공개 서비스로 전송되는 데 대한 동의 (동의 시각을 저장)
+    // 가상 피팅: 전신 사진이 Google(Gemini API, 미국)로 전송되는 데 대한 동의 (동의 시각과 안내문 버전을 저장, FR-37)
     @PostMapping("/me/consents/vton")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<UserResponse>> grantVtonConsent(@CurrentUser UserPrincipal userPrincipal) {
