@@ -3,6 +3,8 @@ package com.fashionapp.ui.home
 import com.fashionapp.data.model.ClosetOutfit
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
+import com.fashionapp.ui.common.CollagePiece
+import com.fashionapp.ui.common.displayName
 
 data class LookCard(
     val items: List<Clothes>,
@@ -23,3 +25,8 @@ fun ClosetOutfit.toLookCard() = LookCard(
     styleTag = styleTag,
     revivedClothesId = revivedClothesId?.takeIf { revived && items.any { item -> item.id == it } }
 )
+
+/** FR-40: the look's pieces for the outfit collage, in display order. */
+fun LookCard.collagePieces(): List<CollagePiece> = items.map { item ->
+    CollagePiece(key = item.id, category = item.category, name = item.displayName(), image = item.imageUrl)
+}

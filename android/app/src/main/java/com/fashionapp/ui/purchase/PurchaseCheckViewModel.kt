@@ -59,8 +59,8 @@ data class PurchaseCheckState(
     val errorMessage: String? = null,
     /** The picker was cancelled before any photo was chosen, or the user skipped: the screen should close. */
     val closed: Boolean = false,
-    /** FR-18: closet clothes id → photo url, for similar clothes and combos (the result has ids only). */
-    val closetPhotos: Map<String, String> = emptyMap(),
+    /** FR-18/FR-40: closet clothes id → piece (photo, kind, name), for similar clothes and combos (the result has ids only). */
+    val closet: Map<String, Clothes> = emptyMap(),
     /** FR-18: a BUY/SKIP request is in flight. */
     val isDeciding: Boolean = false,
     /** FR-18: a re-judge with corrected attributes is in flight. */
@@ -80,7 +80,7 @@ data class PurchaseCheckState(
     val isBusy: Boolean get() = isDeciding || isRechecking
     val canDecide: Boolean get() = stage == PurchaseStage.RESULT && result != null && !isBusy && !expired
     val canShare: Boolean get() = stage == PurchaseStage.RESULT && result != null && shareCard == null
-    val resultUi: PurchaseResultUi? get() = result?.let { PurchaseResultFormatter.format(it, closetPhotos) }
+    val resultUi: PurchaseResultUi? get() = result?.let { PurchaseResultFormatter.format(it, closet, photo?.jpeg) }
 
     /** Done step: "만들 수 있는 코디가 B개가 됐어요" with B from the server. */
     val doneMessage: String?
@@ -262,7 +262,7 @@ class PurchaseCheckViewModel @Inject constructor(
     private fun loadClosetPhotos() {
         viewModelScope.launch {
             clothesRepository.getMyClothes().onSuccess { clothes ->
-                _state.update { s -> s.copy(closetPhotos = clothes.associate { it.id to it.imageUrl }) }
+                _state.update { s -> s.copy(closet = clothes.associateBy { it.id }) }
             }
         }
     }
