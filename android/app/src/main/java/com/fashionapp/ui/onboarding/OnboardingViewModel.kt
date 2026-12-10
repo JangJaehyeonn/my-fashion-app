@@ -48,6 +48,10 @@ data class OnboardingState(
     val title: String
         get() = if (isComplete) TITLE_DONE else TITLE_START
 
+    /** Line right under the title: what '살까 말까' does before the goal, where to go once it is reached. */
+    val description: String
+        get() = if (isComplete) DESCRIPTION_DONE else DESCRIPTION_START
+
     val canPick: Boolean
         get() = closetCount != null && !isComplete && upload == null && !isCreatingSample
 
@@ -63,8 +67,11 @@ data class OnboardingState(
 
     companion object {
         const val GOAL = OnboardingGate.MIN_CLOSET_SIZE
-        const val TITLE_START = "5벌만 등록하면 살까 말까를 쓸 수 있어요"
+        const val TITLE_START = "옷 5벌만 등록하면 살까 말까를 쓸 수 있어요"
         const val TITLE_DONE = "이제 살까 말까를 써볼 수 있어요"
+        const val DESCRIPTION_START =
+            "매장에서 살까 고민되는 옷을 찍으면, 내 옷장에 비슷한 옷이 있는지와 사면 코디가 몇 개 늘어나는지 알려드려요."
+        const val DESCRIPTION_DONE = "쇼핑 탭에서 고민되는 옷을 찍어 보세요."
         const val SAMPLE_BUTTON = "샘플 옷장으로 먼저 써보기"
         const val SAMPLE_CREATING = "샘플 옷장을 만드는 중…"
     }

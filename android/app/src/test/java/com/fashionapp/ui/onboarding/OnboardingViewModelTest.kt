@@ -184,8 +184,46 @@ class OnboardingViewModelTest {
         assertEquals("3/5", state.progressText)
         assertFalse(state.isComplete)
         assertEquals(OnboardingState.TITLE_START, state.title)
-        assertEquals("5벌만 등록하면 살까 말까를 쓸 수 있어요", state.title)
+        assertEquals("옷 5벌만 등록하면 살까 말까를 쓸 수 있어요", state.title)
         assertTrue(state.canPick)
+    }
+
+    // ---- description under the title
+
+    @Test
+    fun `under 5 pieces the line under the title explains what 살까 말까 does`() = runTest(dispatcher) {
+        api.count = 4
+        val state = onboarding().state.value
+
+        assertEquals(OnboardingState.DESCRIPTION_START, state.description)
+        assertEquals(
+            "매장에서 살까 고민되는 옷을 찍으면, 내 옷장에 비슷한 옷이 있는지와 사면 코디가 몇 개 늘어나는지 알려드려요.",
+            state.description
+        )
+    }
+
+    @Test
+    fun `reaching 5 pieces switches the line to the shopping tab guide`() = runTest(dispatcher) {
+        api.count = 4
+        val vm = onboarding()
+        assertEquals(OnboardingState.DESCRIPTION_START, vm.state.value.description)
+
+        vm.registerAll(listOf(photo()))
+        advanceUntilIdle()
+
+        val done = vm.state.value
+        assertTrue(done.isComplete)
+        assertEquals("이제 살까 말까를 써볼 수 있어요", done.title)
+        assertEquals(OnboardingState.DESCRIPTION_DONE, done.description)
+        assertEquals("쇼핑 탭에서 고민되는 옷을 찍어 보세요.", done.description)
+    }
+
+    @Test
+    fun `the description follows the closet size, including before it is loaded`() {
+        assertEquals(OnboardingState.DESCRIPTION_START, OnboardingState(closetCount = null).description)
+        assertEquals(OnboardingState.DESCRIPTION_START, OnboardingState(closetCount = 0).description)
+        assertEquals(OnboardingState.DESCRIPTION_DONE, OnboardingState(closetCount = 5).description)
+        assertEquals(OnboardingState.DESCRIPTION_DONE, OnboardingState(closetCount = 8).description)
     }
 
     @Test
