@@ -23,6 +23,7 @@ import com.fashionapp.ui.purchase.FakeCompressor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -661,7 +662,8 @@ class ClosetViewModelTest {
         clothesApi.summary = ClosetSummary(comboCount = 0, missingForCombo = listOf(ClothesCategory.SHOES))
         val vm = loaded()
         vm.comboHint.launchIn(backgroundScope)
-        advanceUntilIdle()
+        // Only background work is left, which advanceUntilIdle does not wait for
+        runCurrent()
 
         assertEquals("신발을 1벌 등록하면 코디를 만들 수 있어요", vm.comboHint.value)
     }
@@ -670,7 +672,7 @@ class ClosetViewModelTest {
     fun `no hint with combos, with an empty closet or before the server answers`() = runTest(dispatcher) {
         val vm = loaded()
         vm.comboHint.launchIn(backgroundScope)
-        advanceUntilIdle()
+        runCurrent()
         assertNull(vm.comboHint.value)
 
         val empty = emptyCloset()
