@@ -67,7 +67,8 @@ public enum ErrorCode {
     INVALID_WEAR_REQUEST(HttpStatus.BAD_REQUEST, "입은 옷을 하나 이상 고르고, 날짜는 오늘이나 지난 날짜로 골라 주세요."),
     INVALID_WEAR_CLOTHES(HttpStatus.BAD_REQUEST, "내 옷장에 없는 옷이 있어 착용 기록을 남기지 않았어요."),
     // FR-11 살까 말까
-    CLOSET_TOO_SMALL(HttpStatus.BAD_REQUEST, "옷장에 5벌 이상 있어야 비교할 수 있어요."),
+    // FR-42: the closet (without the new piece) makes no combo yet
+    CLOSET_TOO_SMALL(HttpStatus.BAD_REQUEST, "상의·하의·신발을 1벌씩 등록하면 비교할 수 있어요."),
     INVALID_PURCHASE_PRICE(HttpStatus.BAD_REQUEST, "가격은 0원 이상 숫자로 입력해 주세요."),
     PURCHASE_CHECK_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "지금은 옷을 분석할 수 없어요. 잠시 후 다시 시도해 주세요."),
     // FR-12 살까 말까 결정·기록

@@ -20,6 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -67,13 +68,18 @@ public class ClothesService {
                 .build();
         classification.ifPresent(clothes::applyClassification);
 
+        List<Clothes> before = clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId);
         Clothes saved = clothesRepository.save(clothes);
         long t3 = System.nanoTime();
         // FR-07: embedding failure must not fail registration (the embedding just stays empty)
         clothesEmbedder.refresh(saved);
         long t4 = System.nanoTime();
-        recordAdded(userId, saved, "PHOTO");
-        ClothesResponse response = toResponse(saved);
+        ComboChange change = comboChange(userId, before, saved);
+        recordAdded(userId, saved, "PHOTO", change);
+        ClothesResponse response = toResponse(saved).toBuilder()
+                .comboCountBefore(change.before())
+                .comboCountAfter(change.after())
+                .build();
         // 옷 등록이 느릴 때 어느 구간(AI 분류 / 이미지 저장 / DB·URL 변환)인지 가려내기 위한 구간별 소요 시간
         log.info("clothes.register size={}KB classified={} classify={}ms s3={}ms db={}ms embed={}ms",
                 image.getSize() / 1024, classification.isPresent(),
@@ -92,17 +98,43 @@ public class ClothesService {
                 .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
         Clothes clothes = Clothes.builder().user(user).imageUrl(imageKey).build();
         clothes.applyClassification(classification);
+        List<Clothes> before = clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId);
         Clothes saved = clothesRepository.save(clothes);
         clothesEmbedder.storeOrRefresh(saved, embedding);
-        recordAdded(userId, saved, "PURCHASE");
-        ComboStats stats = comboCountService.statsFor(userId, clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId));
-        return toResponse(saved, stats.countOf(saved.getId()));
+        ComboChange change = comboChange(userId, before, saved);
+        recordAdded(userId, saved, "PURCHASE", change);
+        return toResponse(saved, change.stats().countOf(saved.getId()));
     }
 
-    /** FR-14: only the category code and how the piece came in — never its name or photo. */
-    private void recordAdded(UUID userId, Clothes clothes, String source) {
+    /** FR-42: total combos of the closet without and with the new piece (the cache ends on the "with" closet). */
+    private ComboChange comboChange(UUID userId, List<Clothes> before, Clothes added) {
+        List<Clothes> with = new ArrayList<>(before);
+        with.add(added);
+        int total = comboCountService.statsFor(userId, before).total();
+        ComboStats after = comboCountService.statsFor(userId, with);
+        return new ComboChange(total, after.total(), after);
+    }
+
+    private record ComboChange(int before, int after, ComboStats stats) {
+        int delta() {
+            return after - before;
+        }
+    }
+
+    /** FR-14/FR-42: only the category code, how the piece came in and the combo delta — never its name or photo. */
+    private void recordAdded(UUID userId, Clothes clothes, String source, ComboChange change) {
         String category = Objects.requireNonNullElse(clothes.getCategory(), ClothesCategory.UNCLASSIFIED.name());
-        eventRecorder.record(userId, EventType.CLOTHES_ADDED, Map.of("category", category, "source", source));
+        eventRecorder.record(userId, EventType.CLOTHES_ADDED,
+                Map.of("category", category, "source", source, "comboDelta", change.delta()));
+    }
+
+    /** FR-42: per category the pieces owned and the maximum +N of one more piece (see ComboCountService). */
+    @Transactional(readOnly = true)
+    public List<NextBestResponse> getNextBest(UUID userId) {
+        List<Clothes> closet = clothesRepository.findByUser_IdOrderByCreatedAtDesc(userId);
+        return comboCountService.nextBest(closet).stream()
+                .map(row -> new NextBestResponse(row.category(), row.count(), row.maxPlus()))
+                .toList();
     }
 
     @Transactional(readOnly = true)

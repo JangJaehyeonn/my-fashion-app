@@ -57,6 +57,32 @@ public class ComboCountService {
         return engine.missingForCombo(snapshotOf(closet));
     }
 
+    /**
+     * FR-42: per category (TOP, BOTTOM, SHOES, OUTER) the pieces owned now and the most combos one more piece of it
+     * could add — a piece without attributes, which the rules treat as compatible with everything. Sorted by that
+     * maximum descending, ties in TOP, BOTTOM, SHOES, OUTER order. Pure: no clock, no randomness.
+     */
+    public List<NextBest> nextBest(List<Clothes> closet) {
+        List<ComboItem> snapshot = snapshotOf(closet);
+        return NEXT_BEST_CATEGORIES.stream()
+                .map(category -> new NextBest(category,
+                        (int) snapshot.stream().filter(item -> item.category() == category).count(),
+                        engine.addition(snapshot, blankPiece(category)).plus()))
+                .sorted(Comparator.comparingInt(NextBest::maxPlus).reversed())
+                .toList();
+    }
+
+    /** One row of {@link #nextBest}: pieces of the category now, and the maximum +N of one more. */
+    public record NextBest(ClothesCategory category, int count, int maxPlus) {
+    }
+
+    private static final List<ClothesCategory> NEXT_BEST_CATEGORIES = List.of(
+            ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.SHOES, ClothesCategory.OUTER);
+
+    private static ComboItem blankPiece(ClothesCategory category) {
+        return new ComboItem(null, category, null, null, null, null, null);
+    }
+
     /** Drops the cached result, e.g. when the account is deleted. */
     public void evict(UUID userId) {
         cache.invalidate(userId);
