@@ -141,8 +141,10 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    /** "나중에 하기": go home and do not show the onboarding again today. */
-    fun later() = onboardingGate.dismissToday()
+    /** "나중에 하기": go home and do not show the onboarding again today (to this user). */
+    fun later() {
+        viewModelScope.launch { onboardingGate.dismissToday() }
+    }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 

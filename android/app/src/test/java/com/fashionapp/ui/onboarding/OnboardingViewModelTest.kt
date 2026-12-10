@@ -52,7 +52,8 @@ class OnboardingViewModelTest {
     private val store = FakeOnboardingStore()
     private val clock = MutableClock(Instant.parse("2026-11-23T01:00:00Z"))
     private val closetChanges = ClosetChanges()
-    private val gate = OnboardingGate(ClothesRepository(api), store, clock)
+    private val authApi = FakeAuthApi()
+    private val gate = OnboardingGate(ClothesRepository(api), AuthRepository(authApi, FakeTokenStore()), store, clock)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -152,12 +153,13 @@ class OnboardingViewModelTest {
     fun `later goes home and does not show again the same day`() = runTest(dispatcher) {
         api.count = 2
         onboarding().later()
-        assertEquals("2026-11-23", store.dismissedDate)
+        advanceUntilIdle()
+        assertEquals("2026-11-23", store.dismissedDate("u1"))
 
         // Even after logging out and in again on the same day
-        val vm = mainViewModel()
-        val events = navEvents(vm)
-        vm.checkOnboarding()
+        val main = mainViewModel()
+        val events = navEvents(main)
+        main.checkOnboarding()
         advanceUntilIdle()
         assertTrue(events.isEmpty())
         assertEquals(false, gate.shouldShow())
@@ -166,11 +168,80 @@ class OnboardingViewModelTest {
     @Test
     fun `later shows again the next day while the closet is still small`() = runTest(dispatcher) {
         api.count = 2
-        store.dismissedDate = "2026-11-23"
+        store.setDismissedDate("u1", "2026-11-23")
         assertEquals(false, gate.shouldShow())
 
         clock.now = Instant.parse("2026-11-24T01:00:00Z")
         assertEquals(true, gate.shouldShow())
+    }
+
+    @Test
+    fun `another user still sees the onboarding the same day after user A put it off`() = runTest(dispatcher) {
+        api.count = 2
+        authApi.profileId = "user-a"
+        assertEquals(true, gate.shouldShow())
+        gate.dismissToday()
+        assertEquals(false, gate.shouldShow())
+
+        // A logs out, B (empty closet) signs up on the same device the same day
+        authApi.profileId = "user-b"
+        api.count = 0
+        assertEquals(true, gate.shouldShow())
+
+        // A's record is kept, B has none
+        assertEquals("2026-11-23", store.dismissedDate("user-a"))
+        assertNull(store.dismissedDate("user-b"))
+    }
+
+    @Test
+    fun `user A logging in again the same day does not see it, but sees it the next day`() = runTest(dispatcher) {
+        api.count = 2
+        authApi.profileId = "user-a"
+        gate.shouldShow()
+        gate.dismissToday()
+
+        authApi.profileId = "user-b"
+        assertEquals(true, gate.shouldShow())
+
+        authApi.profileId = "user-a"
+        assertEquals(false, gate.shouldShow())
+
+        clock.now = Instant.parse("2026-11-24T01:00:00Z")
+        assertEquals(true, gate.shouldShow())
+    }
+
+    @Test
+    fun `unknown user leaves the decision for later`() = runTest(dispatcher) {
+        api.count = 0
+        authApi.profileId = null
+        assertNull(gate.shouldShow())
+
+        // "나중에 하기" without a known user writes nothing
+        gate.dismissToday()
+        assertTrue(store.dates.isEmpty())
+    }
+
+    @Test
+    fun `old device-wide dismissal does not hide the onboarding`() = runTest(dispatcher) {
+        api.count = 0
+        store.dates["dismissed_date"] = "2026-11-23"
+        assertEquals(true, gate.shouldShow())
+    }
+
+    @Test
+    fun `main screen does not open the onboarding while the user is unknown`() = runTest(dispatcher) {
+        api.count = 0
+        authApi.profileId = null
+        val vm = mainViewModel()
+        val events = navEvents(vm)
+        vm.checkOnboarding()
+        advanceUntilIdle()
+        assertTrue(events.isEmpty())
+
+        authApi.profileId = "user-b"
+        vm.checkOnboarding()
+        advanceUntilIdle()
+        assertEquals(listOf(NavEvent.ToOnboarding), events)
     }
 
     // ---- progress
@@ -352,10 +423,19 @@ class OnboardingViewModelTest {
 
 /** A MainViewModel gate for tests that do not care about the onboarding (closet already big enough). */
 internal fun fakeOnboardingGate(): OnboardingGate =
-    OnboardingGate(ClothesRepository(OnboardingFakeClothesApi().apply { count = 5 }), FakeOnboardingStore(), java.time.Clock.systemUTC())
+    OnboardingGate(
+        ClothesRepository(OnboardingFakeClothesApi().apply { count = 5 }),
+        AuthRepository(FakeAuthApi(), FakeTokenStore()),
+        FakeOnboardingStore(),
+        java.time.Clock.systemUTC()
+    )
 
 internal class FakeOnboardingStore : OnboardingStore {
-    override var dismissedDate: String? = null
+    val dates = mutableMapOf<String, String>()
+    override fun dismissedDate(userId: String): String? = dates[userId]
+    override fun setDismissedDate(userId: String, date: String) {
+        dates[userId] = date
+    }
 }
 
 internal class OnboardingFakeClothesApi : ClothesApi {

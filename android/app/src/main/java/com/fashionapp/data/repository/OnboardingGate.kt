@@ -8,24 +8,37 @@ import javax.inject.Singleton
 
 /**
  * FR-22: decides whether the first-run onboarding shows. It shows while the closet has fewer than
- * [MIN_CLOSET_SIZE] pieces, unless the user chose "나중에 하기" today (local day of the injected clock).
+ * [MIN_CLOSET_SIZE] pieces, unless the signed-in user chose "나중에 하기" today (local day of the injected clock).
+ * The "나중에 하기" day is kept per user id, so another account on the same device is not affected.
  */
 @Singleton
 class OnboardingGate @Inject constructor(
     private val clothesRepository: ClothesRepository,
+    private val authRepository: AuthRepository,
     private val store: OnboardingStore,
     private val clock: Clock
 ) {
-    /** true = show, false = do not show, null = the closet could not be loaded (decide later). */
+    // The user the last decision was made for; "나중에 하기" on the onboarding screen applies to this user.
+    @Volatile
+    private var currentUserId: String? = null
+
+    /** true = show, false = do not show, null = the user or the closet could not be loaded (decide later). */
     suspend fun shouldShow(): Boolean? {
-        if (store.dismissedDate == today()) return false
+        val userId = resolveUserId(refresh = true) ?: return null
+        if (store.dismissedDate(userId) == today()) return false
         val count = clothesRepository.getMyClothes().getOrNull()?.size ?: return null
         return count < MIN_CLOSET_SIZE
     }
 
-    /** "나중에 하기": do not show again until tomorrow. */
-    fun dismissToday() {
-        store.dismissedDate = today()
+    /** "나중에 하기": do not show again to this user until tomorrow. Does nothing when the user is unknown. */
+    suspend fun dismissToday() {
+        val userId = resolveUserId(refresh = false) ?: return
+        store.setDismissedDate(userId, today())
+    }
+
+    private suspend fun resolveUserId(refresh: Boolean): String? {
+        if (!refresh) currentUserId?.let { return it }
+        return authRepository.getMyProfile().getOrNull()?.id.also { currentUserId = it }
     }
 
     private fun today(): String = LocalDate.now(clock).toString()
