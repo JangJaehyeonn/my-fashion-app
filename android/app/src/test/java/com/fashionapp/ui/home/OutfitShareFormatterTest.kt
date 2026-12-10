@@ -24,7 +24,7 @@ class OutfitShareFormatterTest {
 
         assertEquals(listOf("월", "수", "일"), content.cells.map { it.dayLabel })
         assertEquals(listOf("top", "pants", "shoes"), content.cells[0].pieces.map { it.key })
-        assertEquals("12.1 – 12.7", content.periodText)
+        assertEquals("11.30 – 12.6", content.periodText)
         assertEquals("이번 주 코디", content.title)
         assertEquals("WEARON", content.logo)
     }
@@ -119,9 +119,10 @@ class OutfitShareFormatterTest {
         styleTag = "미니멀"
     )
 
-    // 2026-12-01 is a Monday. Recorded days: Mon, Wed, Sun by default.
+    // 2026-11-30 is a Monday. Recorded days: Mon, Wed, Sun by default.
     private fun week(recordedDays: Int = 3, distinct: Int = 5): WearWeek {
-        val dates = (1..7).map { "2026-12-%02d".format(it) }
+        val monday = java.time.LocalDate.of(2026, 11, 30)
+        val dates = (0L until 7L).map { monday.plusDays(it).toString() }
         val recordedIndexes = if (recordedDays == 3) listOf(0, 2, 6) else (0 until recordedDays).toList()
         val days = dates.mapIndexed { i, date ->
             val clothes = if (i in recordedIndexes) {
