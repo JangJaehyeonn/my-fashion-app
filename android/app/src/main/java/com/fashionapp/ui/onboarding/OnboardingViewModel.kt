@@ -3,7 +3,7 @@ package com.fashionapp.ui.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.image.BackgroundNotice
-import com.fashionapp.data.image.CompressedUpload
+import com.fashionapp.data.image.PhotoChoices
 import com.fashionapp.data.image.UploadImageCompressor
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
@@ -185,18 +185,20 @@ class OnboardingViewModel @Inject constructor(
 
     /** Registers one photo: the registered piece and whether its background could not be removed (FR-39). */
     private suspend fun upload(photo: PickedPhoto): Pair<Clothes, Boolean> {
-        val (upload, mimeType) = prepare(photo)
-        val part = MultipartBody.Part.createFormData("image", "clothes.jpg", upload.bytes.toRequestBody(mimeType.toMediaType()))
-        return clothesRepository.register(part).getOrThrow() to upload.backgroundFailed
+        val choices = prepare(photo)
+        // FR-44: onboarding has no review step, so the cleaned-up photo (the default) goes up when there is one
+        val upload = choices.pick(useCleaned = true)
+        val part = MultipartBody.Part.createFormData("image", upload.fileName, upload.bytes.toRequestBody(upload.mimeType.toMediaType()))
+        return clothesRepository.register(part).getOrThrow() to choices.backgroundFailed
     }
 
-    // Same as the closet tab: compressed JPEG (with FR-21 background removal), or the original when compression fails
-    private suspend fun prepare(photo: PickedPhoto): Pair<CompressedUpload, String> =
-        runCatching { compressor.compressReporting(photo.open) to "image/jpeg" }
+    // Same as the closet tab: cleaned-up photo and JPEG original (FR-21/FR-44), or the raw file when decoding fails
+    private suspend fun prepare(photo: PickedPhoto): PhotoChoices =
+        runCatching { compressor.prepareChoices(photo.open) }
             .getOrElse {
                 withContext(Dispatchers.IO) {
                     val raw = photo.open()?.use { it.readBytes() } ?: error("cannot open photo")
-                    CompressedUpload(raw, backgroundFailed = false) to (photo.mimeType ?: "image/jpeg")
+                    PhotoChoices.rawOnly(raw, photo.mimeType)
                 }
             }
 

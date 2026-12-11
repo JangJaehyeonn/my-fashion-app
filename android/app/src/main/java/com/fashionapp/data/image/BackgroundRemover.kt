@@ -34,6 +34,9 @@ enum class BackgroundOutcome {
 /** The image to upload and how its background step went. */
 class BackgroundRemoval(val image: ArgbImage, val outcome: BackgroundOutcome)
 
+/** FR-44: foreground confidence per pixel (null unless [outcome] is REMOVED). */
+class Foreground(val mask: FloatArray?, val outcome: BackgroundOutcome)
+
 /**
  * FR-21: replaces the photo background with a light solid color before upload.
  * Any problem (setting off, image too large, segmentation error or timeout, wrong mask size,
@@ -51,14 +54,23 @@ class BackgroundRemover @Inject constructor(
      * know that a photo went up as the original although the setting is on. The photo itself is never logged.
      */
     suspend fun remove(image: ArgbImage): BackgroundRemoval {
-        if (!settings.enabled.value) return BackgroundRemoval(image, BackgroundOutcome.OFF)
-        if (image.width.toLong() * image.height > MAX_PIXELS) return failed(image)
-        val mask = segment(image) ?: return failed(image)
-        val composited = composite(image, mask) ?: return failed(image)
+        val foreground = foreground(image)
+        val mask = foreground.mask ?: return BackgroundRemoval(image, foreground.outcome)
+        val composited = composite(image, mask) ?: return BackgroundRemoval(image, BackgroundOutcome.FAILED)
         return BackgroundRemoval(composited, BackgroundOutcome.REMOVED)
     }
 
-    private fun failed(image: ArgbImage) = BackgroundRemoval(image, BackgroundOutcome.FAILED)
+    /**
+     * FR-44: the foreground confidence mask itself (for a transparent cut-out), with the same checks as [remove]:
+     * setting off, too large, segmentation error or timeout, wrong mask size or a subject too small give no mask.
+     */
+    suspend fun foreground(image: ArgbImage): Foreground {
+        if (!settings.enabled.value) return Foreground(null, BackgroundOutcome.OFF)
+        if (image.width.toLong() * image.height > MAX_PIXELS) return Foreground(null, BackgroundOutcome.FAILED)
+        val mask = segment(image)?.takeIf { usable(image, it) }
+            ?: return Foreground(null, BackgroundOutcome.FAILED)
+        return Foreground(mask, BackgroundOutcome.REMOVED)
+    }
 
     private suspend fun segment(image: ArgbImage): FloatArray? = try {
         withTimeout(TIMEOUT_MS) { segmenter.foregroundMask(image) }
@@ -88,11 +100,16 @@ class BackgroundRemover @Inject constructor(
 
         /** Blends each pixel toward [BACKGROUND_COLOR] by its confidence. Null when the mask is unusable. */
         fun composite(image: ArgbImage, mask: FloatArray): ArgbImage? {
-            if (mask.size != image.pixels.size) return null
-            val foreground = mask.count { it >= FOREGROUND_THRESHOLD }
-            if (foreground < image.pixels.size * MIN_FOREGROUND_RATIO) return null
+            if (!usable(image, mask)) return null
             val out = IntArray(image.pixels.size) { i -> blend(image.pixels[i], mask[i].coerceIn(0f, 1f)) }
             return ArgbImage(image.width, image.height, out)
+        }
+
+        /** The mask matches the photo and the subject covers at least [MIN_FOREGROUND_RATIO] of it. */
+        fun usable(image: ArgbImage, mask: FloatArray): Boolean {
+            if (mask.size != image.pixels.size) return false
+            val foreground = mask.count { it >= FOREGROUND_THRESHOLD }
+            return foreground >= image.pixels.size * MIN_FOREGROUND_RATIO
         }
 
         private fun blend(pixel: Int, alpha: Float): Int {

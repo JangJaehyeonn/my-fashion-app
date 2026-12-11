@@ -4,6 +4,7 @@ import com.fashionapp.data.api.AccountEmailApi
 import com.fashionapp.data.api.ApiClient
 import com.fashionapp.data.api.AuthApi
 import com.fashionapp.data.api.ClothesApi
+import com.fashionapp.data.api.ClothesPhotoApi
 import com.fashionapp.data.api.DiagnosisApi
 import com.fashionapp.data.api.EventApi
 import com.fashionapp.data.api.OutfitApi
@@ -41,6 +42,12 @@ object AppModule {
     @Singleton
     fun provideClothesApi(apiClient: ApiClient): ClothesApi =
         apiClient.retrofit.create(ClothesApi::class.java)
+
+    // FR-44 replacing the photo of a registered piece
+    @Provides
+    @Singleton
+    fun provideClothesPhotoApi(apiClient: ApiClient): ClothesPhotoApi =
+        apiClient.retrofit.create(ClothesPhotoApi::class.java)
 
     @Provides
     @Singleton

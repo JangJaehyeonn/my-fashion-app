@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
+import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
@@ -60,9 +62,13 @@ private val EDITABLE_CATEGORIES = listOf(
 @Composable
 fun ClothesDetailScreen(
     onBack: (changed: Boolean) -> Unit,
-    viewModel: ClothesDetailViewModel = hiltViewModel()
+    viewModel: ClothesDetailViewModel = hiltViewModel(),
+    cleanupViewModel: PhotoCleanupViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val cleanupState by cleanupViewModel.state.collectAsState()
+    val cleanupMessage by cleanupViewModel.message.collectAsState()
+    val replaced by cleanupViewModel.replaced.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val goBack = { onBack(state.changed) }
 
@@ -73,6 +79,25 @@ fun ClothesDetailScreen(
             snackbarHostState.showSnackbar(it)
             viewModel.clearMessage()
         }
+    }
+
+    // FR-44: after "이 사진으로 바꾸기" show the new photo
+    LaunchedEffect(replaced) {
+        if (replaced != null) {
+            cleanupViewModel.consumeReplaced()
+            viewModel.load()
+        }
+    }
+
+    LaunchedEffect(cleanupMessage) {
+        cleanupMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            cleanupViewModel.clearMessage()
+        }
+    }
+
+    cleanupState?.let { current ->
+        PhotoCleanupSheet(state = current, onReplace = cleanupViewModel::replace, onDismiss = cleanupViewModel::dismiss)
     }
 
     Scaffold(
@@ -93,7 +118,7 @@ fun ClothesDetailScreen(
             when {
                 state.isLoading -> CenterBox { CircularProgressIndicator(color = WearonColors.BeigeDeep) }
                 state.loadError != null -> CenterBox { LoadError(state.loadError!!, onRetry = viewModel::load) }
-                else -> DetailContent(state, viewModel)
+                else -> DetailContent(state, viewModel, onCleanPhoto = cleanupViewModel::open)
             }
         }
     }
@@ -115,7 +140,7 @@ private fun LoadError(message: String, onRetry: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailContent(state: ClothesDetailState, viewModel: ClothesDetailViewModel) {
+private fun DetailContent(state: ClothesDetailState, viewModel: ClothesDetailViewModel, onCleanPhoto: (Clothes) -> Unit) {
     val clothes = state.clothes ?: return
     Column(
         Modifier
@@ -138,6 +163,16 @@ private fun DetailContent(state: ClothesDetailState, viewModel: ClothesDetailVie
             )
             if (clothes.isUnclassified) {
                 UnclassifiedBadge(Modifier.align(Alignment.TopStart).padding(10.dp))
+            }
+        }
+        // FR-44: before/after sheet; sample pieces keep their prepared photos
+        if (!clothes.isSample) {
+            TextButton(
+                onClick = { onCleanPhoto(clothes) },
+                enabled = !state.isBusy,
+                modifier = Modifier.align(Alignment.End).heightIn(min = 44.dp)
+            ) {
+                Text(PhotoCleanupTexts.DETAIL_BUTTON, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Accent)
             }
         }
         if (clothes.isUnclassified) {
