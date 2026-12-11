@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.api.ProgressRequestBody
 import com.fashionapp.data.image.BackgroundNotice
+import com.fashionapp.data.image.PhotoChoices
 import com.fashionapp.data.image.UploadImageCompressor
+import com.fashionapp.data.image.UploadPhoto
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.NextBest
@@ -291,6 +293,62 @@ class ClosetViewModel @Inject constructor(
         _sort.value = ClosetSort.LEAST_WORN
     }
 
+    // ---- FR-44: review step before upload ("다듬은 사진 / 원본" per photo, default cleaned) ----
+
+    private val _review = MutableStateFlow<RegisterReview?>(null) // null = no review sheet
+    val review = _review.asStateFlow()
+
+    /** Camera (one photo) and gallery (several): cleans each photo on the device, then shows the review sheet. */
+    fun reviewPhotos(photos: List<PickedPhoto>) {
+        if (photos.isEmpty() || _registerProgress.value != null || _review.value != null) return
+        _review.value = RegisterReview(preparing = true, total = photos.size)
+        viewModelScope.launch {
+            val items = photos.mapIndexedNotNull { index, photo ->
+                _review.update { it?.copy(prepared = index) }
+                runCatching { choicesOf(photo) }.getOrNull()?.let { ReviewItem(it) }
+            }
+            if (items.isEmpty()) {
+                _review.value = null
+                _message.value = "옷 등록에 실패했어요. 다시 시도해주세요."
+            } else {
+                _review.value = RegisterReview(preparing = false, total = items.size, prepared = items.size, items = items)
+            }
+        }
+    }
+
+    /** Toggle of one photo: true = "다듬은 사진", false = "원본". Photos that could not be cleaned stay original. */
+    fun chooseCleaned(index: Int, useCleaned: Boolean) {
+        _review.update { review ->
+            review?.copy(items = review.items.mapIndexed { i, item -> if (i == index) item.copy(useCleaned = useCleaned) else item })
+        }
+    }
+
+    fun cancelReview() { _review.value = null }
+
+    /** "등록하기": uploads each photo as chosen, one at a time (same flow as before). */
+    fun confirmReview() {
+        val review = _review.value?.takeIf { !it.preparing && it.items.isNotEmpty() } ?: return
+        if (_registerProgress.value != null) return
+        _review.value = null
+        runRegistration(review.items.map { item -> suspend { uploadChoice(item) } })
+    }
+
+    private suspend fun uploadChoice(item: ReviewItem): Registered {
+        val photo = item.upload
+        // FR-39 notice only when the cleaned photo went up without its background removed (not a chosen original)
+        val backgroundFailed = item.choices.backgroundFailed && item.uploadsCleaned
+        return Registered(uploadBytes(photo.bytes, photo.mimeType, photo.fileName), backgroundFailed)
+    }
+
+    // Decoding failed (e.g. HEIC on an old device): the raw file is the only choice, as before
+    private suspend fun choicesOf(photo: PickedPhoto): PhotoChoices =
+        runCatching { compressor.prepareChoices(photo.open) }.getOrElse {
+            withContext(Dispatchers.IO) {
+                val raw = photo.open()?.use { it.readBytes() } ?: error("파일을 열 수 없습니다")
+                PhotoChoices.rawOnly(raw, photo.mimeType)
+            }
+        }
+
     fun register(photo: PickedPhoto) = registerAll(listOf(photo))
 
     // 여러 장을 한 장씩 순서대로 등록 — 동시에 보내면 AI 서버(OpenAI) 분당 토큰 한도에 걸리기 쉬움
@@ -368,9 +426,12 @@ class ClosetViewModel @Inject constructor(
         return Registered(uploadBytes(prepared.bytes, prepared.mimeType), prepared.backgroundFailed)
     }
 
+    // FR-44: a product image has no review step, so its cleaned-up photo (the default) goes up when there is one
     private suspend fun prepareDownloaded(image: DownloadedImage): PreparedImage =
-        runCatching { compressor.compressReporting(image.bytes).let { PreparedImage(it.bytes, "image/jpeg", it.backgroundFailed) } }
-            .getOrElse { PreparedImage(image.bytes, image.mimeType, backgroundFailed = false) }
+        runCatching {
+            val choices = compressor.prepareChoices(image.bytes)
+            choices.pick(useCleaned = true).let { PreparedImage(it.bytes, it.mimeType, choices.backgroundFailed) }
+        }.getOrElse { PreparedImage(image.bytes, image.mimeType, backgroundFailed = false) }
 
     private suspend fun uploadOne(photo: PickedPhoto): Registered {
         setStage(RegisterStage.COMPRESSING)
@@ -380,14 +441,14 @@ class ClosetViewModel @Inject constructor(
         return Registered(uploadBytes(prepared.bytes, prepared.mimeType), prepared.backgroundFailed)
     }
 
-    private suspend fun uploadBytes(bytes: ByteArray, mimeType: String): Clothes {
+    private suspend fun uploadBytes(bytes: ByteArray, mimeType: String, fileName: String = "clothes.jpg"): Clothes {
         setStage(RegisterStage.UPLOADING, percent = 0)
         val body = ProgressRequestBody(bytes.toRequestBody(mimeType.toMediaType())) { written, total ->
             // 본문을 다 보냈으면 이후는 서버의 AI 분류 대기
             if (total > 0 && written >= total) setStage(RegisterStage.ANALYZING)
             else if (total > 0) setStage(RegisterStage.UPLOADING, percent = (written * 100 / total).toInt())
         }
-        val part = MultipartBody.Part.createFormData("image", "clothes.jpg", body)
+        val part = MultipartBody.Part.createFormData("image", fileName, body)
         return clothesRepository.register(part).getOrThrow()
     }
 
@@ -444,6 +505,28 @@ class ClosetViewModel @Inject constructor(
 private data class Registered(val clothes: Clothes, val backgroundFailed: Boolean)
 
 private class PreparedImage(val bytes: ByteArray, val mimeType: String, val backgroundFailed: Boolean)
+
+/** FR-44: one photo in the review sheet. [useCleaned] is the toggle; without a cleaned photo the original goes up. */
+data class ReviewItem(val choices: PhotoChoices, val useCleaned: Boolean = true) {
+    val canClean: Boolean get() = choices.cleaned != null
+    val uploadsCleaned: Boolean get() = canClean && useCleaned
+    val upload: UploadPhoto get() = choices.pick(useCleaned)
+
+    /** Gray line instead of the toggle when the photo could not be cleaned. */
+    val notice: String? get() = if (canClean) null else MSG_NOT_CLEANED
+
+    companion object {
+        const val MSG_NOT_CLEANED = "이 사진은 다듬지 못해 원본으로 올려요"
+    }
+}
+
+/** FR-44 review sheet: "사진 다듬는 중 (prepared / total)" while [preparing], then the photos to confirm. */
+data class RegisterReview(
+    val preparing: Boolean,
+    val total: Int,
+    val prepared: Int = 0,
+    val items: List<ReviewItem> = emptyList()
+)
 
 /** FR-19: the grid's items and a version that changes only when the user changes the filter or sort. */
 data class ClosetGrid(

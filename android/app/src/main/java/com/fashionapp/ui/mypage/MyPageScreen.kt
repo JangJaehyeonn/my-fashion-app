@@ -72,9 +72,12 @@ fun MyPageScreen(
     onRegisterEmail: () -> Unit = {},
     viewModel: MyPageViewModel = hiltViewModel(),
     summaryViewModel: MySummaryViewModel = hiltViewModel(),
-    imageSettingsViewModel: ImageSettingsViewModel = hiltViewModel()
+    imageSettingsViewModel: ImageSettingsViewModel = hiltViewModel(),
+    bulkCleanupViewModel: BulkPhotoCleanupViewModel = hiltViewModel()
 ) {
     val backgroundRemoval by imageSettingsViewModel.backgroundRemoval.collectAsState()
+    val bulkCleanup by bulkCleanupViewModel.state.collectAsState()
+    val bulkCleanupMessage by bulkCleanupViewModel.message.collectAsState()
     val monthSummary by summaryViewModel.summary.collectAsState()
     val boughtRows by summaryViewModel.bought.collectAsState()
     val profile by viewModel.profile.collectAsState()
@@ -98,6 +101,25 @@ fun MyPageScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume()
         summaryViewModel.onResume()
+    }
+
+    (bulkCleanup as? BulkCleanupState.Confirm)?.let { confirm ->
+        AlertDialog(
+            onDismissRequest = bulkCleanupViewModel::cancel,
+            title = { Text(BulkPhotoCleanupViewModel.CONFIRM_TITLE) },
+            text = { Text(BulkPhotoCleanupViewModel.confirmText(confirm.count), fontSize = 14.sp, color = WearonColors.Ink) },
+            confirmButton = {
+                TextButton(onClick = bulkCleanupViewModel::start) {
+                    Text(BulkPhotoCleanupViewModel.CONFIRM_OK, color = WearonColors.Accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = bulkCleanupViewModel::cancel) {
+                    Text(BulkPhotoCleanupViewModel.CONFIRM_CANCEL, color = WearonColors.Ink)
+                }
+            },
+            containerColor = WearonColors.White
+        )
     }
 
     if (showRevokeDialog) {
@@ -251,6 +273,13 @@ fun MyPageScreen(
                     description = ImageSettingsViewModel.description(backgroundRemoval),
                     checked = backgroundRemoval,
                     onCheckedChange = imageSettingsViewModel::setBackgroundRemoval
+                )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(WearonColors.Line))
+                // FR-44: progress "N / M벌 다듬는 중", then the result line under the row
+                MenuRow(
+                    label = BulkPhotoCleanupViewModel.LABEL,
+                    description = (bulkCleanup as? BulkCleanupState.Running)?.text ?: bulkCleanupMessage,
+                    onClick = bulkCleanupViewModel::request
                 )
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(WearonColors.Line))
                 // 비밀번호가 있는 아이디 가입 사용자만 (Google·Kakao 로그인은 비밀번호가 없음)

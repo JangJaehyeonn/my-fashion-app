@@ -86,6 +86,11 @@ public class Clothes {
         this.statusUntil = newStatus == ClothesStatus.LAUNDRY ? until : null;
     }
 
+    /** FR-44: swaps the photo only (a cleaned-up copy); every attribute and the status stay as they are. */
+    public void replaceImage(String newImageUrl) {
+        this.imageUrl = newImageUrl;
+    }
+
     /** Overwrites category, color, name and the FR-07 attributes with an AI classification result. */
     public void applyClassification(ClothesClassification classification) {
         this.category = classification.category().name();

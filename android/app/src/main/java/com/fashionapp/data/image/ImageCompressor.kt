@@ -60,6 +60,12 @@ object ImageCompressor {
         out.toByteArray()
     }
 
+    /** FR-44: keeps the transparent background of a cleaned-up photo (JPEG has no alpha). */
+    fun encodePng(bitmap: Bitmap): ByteArray = ByteArrayOutputStream().use { out ->
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        out.toByteArray()
+    }
+
     fun toArgbImage(bitmap: Bitmap): ArgbImage {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)

@@ -112,6 +112,7 @@ fun ClosetScreen(
     val message by viewModel.message.collectAsState()
     val urlState by viewModel.urlState.collectAsState()
     val reward by viewModel.reward.collectAsState()
+    val review by viewModel.review.collectAsState()
     val nextBestRows by viewModel.nextBestRows.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -133,7 +134,8 @@ fun ClosetScreen(
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
         pendingCameraUri = null
-        if (success && uri != null) viewModel.register(pickedPhoto(context, uri))
+        // FR-44: the review step ("다듬은 사진 / 원본") comes before the upload
+        if (success && uri != null) viewModel.reviewPhotos(listOf(pickedPhoto(context, uri)))
     }
 
     fun launchCamera() {
@@ -150,7 +152,7 @@ fun ClosetScreen(
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(maxItems = MAX_PICK)
     ) { uris: List<Uri> ->
-        viewModel.registerAll(uris.map { pickedPhoto(context, it) })
+        viewModel.reviewPhotos(uris.map { pickedPhoto(context, it) })
     }
 
     fun requestCamera() {
@@ -337,6 +339,15 @@ fun ClosetScreen(
             onSelectImage = viewModel::selectUrlImage,
             onRegister = viewModel::registerFromUrl,
             onDismiss = viewModel::closeUrlDialog
+        )
+    }
+
+    review?.let { current ->
+        RegisterReviewSheet(
+            review = current,
+            onChoose = viewModel::chooseCleaned,
+            onConfirm = viewModel::confirmReview,
+            onCancel = viewModel::cancelReview
         )
     }
 

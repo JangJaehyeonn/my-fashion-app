@@ -7,6 +7,8 @@ import com.fashionapp.data.image.MlKitSubjectSegmenter
 import com.fashionapp.data.image.SegmentationModelInstaller
 import com.fashionapp.data.image.SubjectSegmenter
 import com.fashionapp.data.image.UploadImageCompressor
+import com.fashionapp.data.repository.ClothesPhotoRepository
+import com.fashionapp.data.repository.ClothesPhotos
 import com.fashionapp.data.repository.ProductImageSource
 import com.fashionapp.data.repository.ProductPageRepository
 import dagger.Binds
@@ -33,4 +35,7 @@ abstract class ImageModule {
 
     @Binds
     abstract fun bindProductImageSource(impl: ProductPageRepository): ProductImageSource
+
+    @Binds
+    abstract fun bindClothesPhotos(impl: ClothesPhotoRepository): ClothesPhotos
 }
