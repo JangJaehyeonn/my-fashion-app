@@ -86,6 +86,16 @@ public class ClothesController {
         return ResponseEntity.ok(ApiResponse.success(clothesService.update(userPrincipal.getId(), id, request)));
     }
 
+    // FR-44: swaps only the photo (cleaned-up PNG/JPEG); name, category, color and wear records stay
+    @PutMapping("/{id}/image")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ApiResponse<ClothesResponse>> replaceImage(
+            @CurrentUser UserPrincipal userPrincipal,
+            @PathVariable UUID id,
+            @RequestParam("image") MultipartFile image) {
+        return ResponseEntity.ok(ApiResponse.success(clothesService.replaceImage(userPrincipal.getId(), id, image)));
+    }
+
     @PostMapping("/{id}/reclassify")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<ClothesResponse>> reclassify(

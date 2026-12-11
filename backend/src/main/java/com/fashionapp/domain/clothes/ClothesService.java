@@ -232,6 +232,26 @@ public class ClothesService {
         return withWears(saved, toResponse(saved), wearOf(userId, clothesId));
     }
 
+    /**
+     * FR-44: replaces the photo of the user's own piece with a cleaned-up one (PNG or JPEG). Nothing else changes and
+     * the piece is not reclassified; the embedding is text-based so it stays valid. The old file is kept on purpose
+     * (existing data is never deleted). Not the owner → 404, not a PNG/JPEG image → 400.
+     */
+    public ClothesResponse replaceImage(UUID userId, UUID clothesId, MultipartFile image) {
+        findOwned(userId, clothesId);
+        if (image == null || !REPLACEABLE_TYPES.contains(image.getContentType())) {
+            throw new CustomException(ErrorCode.INVALID_IMAGE_FORMAT);
+        }
+        String imageUrl = imageStorage.store(image, "clothes", userId);
+        // re-read after the upload in case the piece was deleted meanwhile (same as reclassify)
+        Clothes clothes = findOwned(userId, clothesId);
+        clothes.replaceImage(imageUrl);
+        Clothes saved = clothesRepository.save(clothes);
+        return withWears(saved, toResponse(saved), wearOf(userId, clothesId));
+    }
+
+    private static final Set<String> REPLACEABLE_TYPES = Set.of("image/png", "image/jpeg");
+
     @Transactional
     public void delete(UUID userId, UUID clothesId) {
         Clothes clothes = findOwned(userId, clothesId);
