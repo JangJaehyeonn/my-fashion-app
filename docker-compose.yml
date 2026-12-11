@@ -10,7 +10,9 @@ services:
     # pgvector 확장이 든 PostgreSQL 16 (FR-07 옷 임베딩, docs/adr/0006-clothes-embedding-pgvector.md)
     image: pgvector/pgvector:pg16
     ports:
-      - "127.0.0.1:5432:5432"
+      # 다른 프로젝트가 5432를 쓰면 저장소 루트 .env에 POSTGRES_HOST_PORT=5433처럼 바꾸고
+      # backend/.env의 DB_URL 포트도 같이 맞춘다
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: fashionapp
       POSTGRES_USER: fashionapp
