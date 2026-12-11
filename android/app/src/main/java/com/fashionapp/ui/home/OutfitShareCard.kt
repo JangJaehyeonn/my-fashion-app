@@ -61,6 +61,59 @@ sealed interface OutfitShareContent {
     }
 }
 
+/** A rectangle on the share card bitmap, in pixels. */
+data class CardBox(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width get() = right - left
+    val height get() = bottom - top
+}
+
+/**
+ * FR-43: where the collage goes on each card. Pure so the story proportions can be unit tested.
+ * Story 9:16 lets the collage grow to fill the card height; feed 4:5 keeps its original layout.
+ */
+object OutfitShareLayout {
+
+    const val MARGIN = 64f
+    const val GAP = 18f
+    const val GRID_COLUMNS = 3
+    /** Piece names under the situation collage: up to two lines, then an ellipsis. */
+    const val NAMES_MAX_LINES = 2
+    /** Story cards fill at least this share of the card height with the collage. */
+    const val STORY_MIN_COLLAGE_SHARE = 0.6f
+
+    private const val WEEK_GRID_TOP = 190f
+    private const val WEEK_GRID_BOTTOM_INSET = 170f
+    /** Feed cells never get taller than this times their width (original feed layout). */
+    private const val FEED_MAX_CELL_ASPECT = 1.9f
+    private const val SITUATION_TOP = 300f
+    private const val SITUATION_BOTTOM_INSET = 200f
+
+    /** Cells of the week grid (recorded days, then the summary cell), row by row. */
+    fun weekCells(ratio: ShareRatio, cellCount: Int): List<CardBox> {
+        val width = ratio.width.toFloat()
+        val rows = ((cellCount + GRID_COLUMNS - 1) / GRID_COLUMNS).coerceAtLeast(1)
+        val gridBottom = ratio.height - WEEK_GRID_BOTTOM_INSET
+        val cellWidth = (width - MARGIN * 2 - GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS
+        val fill = (gridBottom - WEEK_GRID_TOP - GAP * (rows - 1)) / rows
+        val cellHeight = if (ratio == ShareRatio.STORY) fill else minOf(fill, cellWidth * FEED_MAX_CELL_ASPECT)
+        return (0 until cellCount).map { index ->
+            val left = MARGIN + (index % GRID_COLUMNS) * (cellWidth + GAP)
+            val top = WEEK_GRID_TOP + (index / GRID_COLUMNS) * (cellHeight + GAP)
+            CardBox(left, top, left + cellWidth, top + cellHeight)
+        }
+    }
+
+    /** Beige collage area of the situation card. */
+    fun situationCollage(ratio: ShareRatio): CardBox =
+        CardBox(MARGIN, SITUATION_TOP, ratio.width - MARGIN, ratio.height - SITUATION_BOTTOM_INSET)
+
+    /** Share of the card height covered by [boxes], from the topmost top to the lowest bottom. */
+    fun heightShare(ratio: ShareRatio, boxes: List<CardBox>): Float {
+        if (boxes.isEmpty()) return 0f
+        return (boxes.maxOf { it.bottom } - boxes.minOf { it.top }) / ratio.height
+    }
+}
+
 object OutfitShareFormatter {
 
     const val MIN_WEEK_DAYS = 3

@@ -27,7 +27,6 @@ import com.fashionapp.ui.common.ImageTransparency
 import com.fashionapp.ui.common.OutfitCollageLayout
 import com.fashionapp.ui.theme.WearonColors
 import java.io.File
-import kotlin.math.ceil
 import kotlin.math.min
 
 /**
@@ -38,11 +37,9 @@ object OutfitShareRenderer {
 
     private const val DIR = "share"
     private const val FILE = "wearon_outfit.png"
-    private const val MARGIN = 64f
-    private const val GAP = 18f
+    private const val MARGIN = OutfitShareLayout.MARGIN
     private const val CELL_CORNER = 28f
     private const val PIECE_CORNER = 14f
-    private const val GRID_COLUMNS = 3
     private const val PHOTO_SIZE = 600
 
     private val ink = WearonColors.Ink.toArgb()
@@ -111,18 +108,9 @@ object OutfitShareRenderer {
         canvas.drawText(ellipsize(content.title, title, titleWidth), MARGIN, 136f, title)
 
         val cellCount = content.cells.size + if (content.summaryCellText != null) 1 else 0
-        val rows = ceil(cellCount / GRID_COLUMNS.toFloat()).toInt().coerceAtLeast(1)
-        val gridTop = 190f
-        val gridBottom = height - 170f
-        val cellWidth = (width - MARGIN * 2 - GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS
-        val cellHeight = min((gridBottom - gridTop - GAP * (rows - 1)) / rows, cellWidth * 1.9f)
-        fun cellRect(index: Int): RectF {
-            val left = MARGIN + (index % GRID_COLUMNS) * (cellWidth + GAP)
-            val top = gridTop + (index / GRID_COLUMNS) * (cellHeight + GAP)
-            return RectF(left, top, left + cellWidth, top + cellHeight)
-        }
-        content.cells.forEachIndexed { index, cell -> drawDayCell(canvas, cellRect(index), cell, photos) }
-        content.summaryCellText?.let { drawSummaryCell(canvas, cellRect(content.cells.size), it) }
+        val rects = OutfitShareLayout.weekCells(ratio, cellCount).map { it.toRectF() }
+        content.cells.forEachIndexed { index, cell -> drawDayCell(canvas, rects[index], cell, photos) }
+        content.summaryCellText?.let { drawSummaryCell(canvas, rects[content.cells.size], it) }
 
         val logo = textPaint(40f, ink, bold = true).apply {
             letterSpacing = 0.2f
@@ -172,18 +160,33 @@ object OutfitShareRenderer {
         val title = textPaint(96f, ink, bold = true)
         canvas.drawText(ellipsize(content.title, title, width - MARGIN * 2), MARGIN, 250f, title)
 
-        val area = RectF(MARGIN, 300f, width - MARGIN, height - 200f)
+        val area = OutfitShareLayout.situationCollage(ratio).toRectF()
         canvas.drawRoundRect(area, CELL_CORNER, CELL_CORNER, fill(beige))
         drawCollage(canvas, RectF(area.left + 16f, area.top + 16f, area.right - 16f, area.bottom - 16f), content.pieces, photos)
 
-        val names = textPaint(36f, sub, bold = false)
-        canvas.drawText(ellipsize(content.namesText, names, width - MARGIN * 2), MARGIN, height - 130f, names)
         val logo = textPaint(40f, ink, bold = true).apply {
             letterSpacing = 0.2f
             textAlign = Paint.Align.RIGHT
         }
         canvas.drawText(content.logo, width - MARGIN, height - 64f, logo)
+        // Names wrap to two lines left of the logo, then end with an ellipsis
+        val namesWidth = width - MARGIN * 2 - logo.measureText(content.logo) - 32f
+        drawNames(canvas, content.namesText, MARGIN, area.bottom + 24f, namesWidth)
     }
+
+    private fun drawNames(canvas: Canvas, text: String, left: Float, top: Float, width: Float) {
+        val paint = textPaint(36f, sub, bold = false)
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
+            .setMaxLines(OutfitShareLayout.NAMES_MAX_LINES)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .build()
+        canvas.save()
+        canvas.translate(left, top)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun CardBox.toRectF() = RectF(left, top, right, bottom)
 
     // ---- FR-40 collage on a canvas: same layout as the app's OutfitCollage ----
 
