@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,8 +45,6 @@ import com.fashionapp.BuildConfig
 import com.fashionapp.ui.common.AuthTextField
 import com.fashionapp.ui.common.ErrorRed
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
@@ -105,7 +104,7 @@ fun LoginScreen(
             .imePadding()
             .verticalScroll(rememberScrollState())
     ) {
-        LoginHero(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * HERO_HEIGHT_RATIO).dp))
+        LoginHero(Modifier.fillMaxWidth().height(loginHeroHeightDp(LocalConfiguration.current.screenHeightDp).dp))
         // FR-41: white sheet with 24dp top corners over the bottom of the gradient
         Column(
             modifier = Modifier
@@ -134,8 +133,19 @@ fun LoginScreen(
     }
 }
 
-private const val HERO_HEIGHT_RATIO = 0.45f
+private const val HERO_HEIGHT_RATIO = 0.28f
+private const val HERO_MAX_HEIGHT_DP = 240
 private val SHEET_OVERLAP = 24.dp
+
+/** FR-41 chip height on the login gradient (ui-spec: 32dp). */
+internal const val LOGIN_CHIP_HEIGHT_DP = 32
+
+/**
+ * FR-41 hero height: about 28% of the screen height, capped at 240dp, so the Google·Kakao buttons
+ * fit without scrolling on the reference device (about 780dp tall).
+ */
+internal fun loginHeroHeightDp(screenHeightDp: Int): Int =
+    minOf(Math.round(screenHeightDp * HERO_HEIGHT_RATIO), HERO_MAX_HEIGHT_DP)
 
 /** FR-41 strengths shown as chips on the login gradient. */
 internal val LOGIN_STRENGTHS = listOf(
@@ -147,7 +157,6 @@ internal val LOGIN_STRENGTHS = listOf(
 internal const val LOGIN_TAGLINE = "잘 사게 도와주는 AI 옷장"
 
 /** FR-41 top area: HeroGradient with the logo, one-line intro and three strength chips (Ink text only). */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoginHero(modifier: Modifier) {
     Column(
@@ -165,24 +174,29 @@ private fun LoginHero(modifier: Modifier) {
         )
         Spacer(Modifier.height(6.dp))
         Text(LOGIN_TAGLINE, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
-        Spacer(Modifier.height(16.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Spacer(Modifier.height(14.dp))
+        // FR-41 (2026-12-11): one horizontally scrolling row of 32dp chips
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            LOGIN_STRENGTHS.forEach { label ->
-                Text(
-                    label,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = WearonColors.Ink,
-                    modifier = Modifier
-                        .clip(WearonShapes.Pill)
-                        .background(WearonColors.White.copy(alpha = 0.6f))
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                )
-            }
+            LOGIN_STRENGTHS.forEach { label -> StrengthChip(label) }
         }
+    }
+}
+
+/** Semi-transparent white (60%) pill with Ink text, fixed at [LOGIN_CHIP_HEIGHT_DP]. */
+@Composable
+private fun StrengthChip(label: String) {
+    Box(
+        modifier = Modifier
+            .height(LOGIN_CHIP_HEIGHT_DP.dp)
+            .clip(WearonShapes.Pill)
+            .background(WearonColors.White.copy(alpha = 0.6f))
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = WearonColors.Ink, maxLines = 1, softWrap = false)
     }
 }
 
