@@ -58,6 +58,8 @@ public enum ErrorCode {
     VTON_CONSENT_REQUIRED(HttpStatus.FORBIDDEN, "가상 피팅을 쓰려면 사진 전송에 동의해 주세요."),
     // FR-37 사용자당 한 주(월요일 0시~일요일, 한국 시간)에 성공한 가상 피팅 횟수 한도
     VTON_WEEKLY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "이번 주 가상 피팅을 다 썼어요. 다음 주 월요일에 다시 쓸 수 있어요."),
+    // FR-45 코디 입어보기: 아우터·상의·하의·신발 중 종류마다 1벌, 최대 4벌
+    VTON_OUTFIT_INVALID(HttpStatus.BAD_REQUEST, "아우터·상의·하의·신발 중 종류마다 1벌씩, 최대 4벌까지 입어볼 수 있어요."),
 
     DIAGNOSIS_NOT_FOUND(HttpStatus.NOT_FOUND, "진단 기록을 찾을 수 없습니다."),
     CLOTHES_NOT_FOUND(HttpStatus.NOT_FOUND, "옷을 찾을 수 없습니다."),
