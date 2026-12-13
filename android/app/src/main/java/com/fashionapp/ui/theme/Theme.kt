@@ -30,6 +30,8 @@ object WearonColors {
     val LogoOn = Color(0xFF5B1F8A)       // "on" of the login logo
     val Error = Color(0xFFC62828)        // error text and destructive actions
     val KakaoYellow = Color(0xFFFEE500)  // Kakao login brand color
+    val GuideLavender = Color(0xFFC9A2F7) // FR-45 camera body silhouette guide (dashed)
+    val CheckMint = Color(0xFFA6E8B8)    // FR-45 camera status chip when the check passes (연두)
 
     /** 135° gradient: login top area, +N combo block. Only Ink text goes on it. */
     val HeroGradient = listOf(Color(0xFFC9A2F7), Color(0xFFF3A9D6), Color(0xFFA6E8B8))

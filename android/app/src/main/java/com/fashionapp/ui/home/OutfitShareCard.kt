@@ -53,7 +53,9 @@ sealed interface OutfitShareContent {
         val chipText: String,
         val pieces: List<CollagePiece>,
         val namesText: String,
-        override val logo: String
+        override val logo: String,
+        /** FR-45: the try-on result image (Coil model) drawn in place of the collage; null = the collage. */
+        val photo: Any? = null
     ) : OutfitShareContent {
         override val kind get() = ShareKind.SITUATION
         override fun withTitle(title: String) = copy(title = title)
@@ -180,6 +182,21 @@ object OutfitShareFormatter {
     }
 
     fun situationTitle(situation: Situation) = "${situation.label} 코디"
+
+    const val TRY_ON_TITLE = "입어본 코디"
+
+    /**
+     * FR-45: the situation card with the try-on result image instead of the collage. The image leaves the device
+     * only when the user shares the card. Without a situation (picked from the closet) the title is "입어본 코디".
+     */
+    fun tryOn(pieces: List<CollagePiece>, resultImage: Any, situation: Situation?) = OutfitShareContent.Situation(
+        title = situation?.let(::situationTitle) ?: TRY_ON_TITLE,
+        chipText = SITUATION_CHIP,
+        pieces = pieces,
+        namesText = pieces.joinToString(" · ") { it.name },
+        logo = LOGO,
+        photo = resultImage
+    )
 
     /** One line, at most 12 characters. */
     fun cleanTitle(input: String): String = input.replace(Regex("[\\r\\n]+"), " ").take(MAX_TITLE_LENGTH)

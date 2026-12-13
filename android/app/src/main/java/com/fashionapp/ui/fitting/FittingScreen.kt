@@ -57,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.fashionapp.ui.common.createCameraImageUri
+import com.fashionapp.ui.outfittryon.OutfitTryOnCopy
 import com.fashionapp.ui.theme.WearonColors
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.text.BasicTextField
@@ -70,7 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.fashionapp.ui.theme.WearonShapes
 
 @Composable
-fun FittingScreen(viewModel: FittingViewModel = hiltViewModel()) {
+fun FittingScreen(viewModel: FittingViewModel = hiltViewModel(), onPickOutfit: () -> Unit = {}) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val productUrl by viewModel.productUrl.collectAsState()
@@ -154,6 +155,21 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel()) {
             Text("피팅", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
             Spacer(Modifier.height(4.dp))
             Text("쇼핑몰 옷을 내 사진에 입혀보세요", fontSize = 13.sp, color = WearonColors.SubText)
+
+            // FR-45: several pieces from my closet at once
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(WearonShapes.Card)
+                    .border(1.dp, WearonColors.Ink, WearonShapes.Card)
+                    .background(WearonColors.White)
+                    .clickable(onClick = onPickOutfit),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(OutfitTryOnCopy.PICK_FROM_CLOSET, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
+            }
 
             // 1. 쇼핑몰 URL → 옷 이미지 추출 — 입력창 안에 불러오기 버튼을 넣어 한 줄로
             Spacer(Modifier.height(24.dp))
@@ -412,7 +428,7 @@ private fun PhotoSlot(
 
 /** 가상 피팅 첫 사용 동의. 동의해야 진행하며, 동의 시각은 서버에 저장된다 */
 @Composable
-private fun VtonConsentDialog(isSaving: Boolean, onAgree: () -> Unit, onDismiss: () -> Unit) {
+internal fun VtonConsentDialog(isSaving: Boolean, onAgree: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = { Text(FittingCopy.CONSENT_TITLE) },

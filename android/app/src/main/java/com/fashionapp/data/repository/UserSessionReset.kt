@@ -14,12 +14,14 @@ class UserSessionReset @Inject constructor(
     private val closetChanges: ClosetChanges,
     private val fittingGarmentHandoff: FittingGarmentHandoff,
     private val onboardingGate: OnboardingGate,
-    private val emailRegisterPrompt: EmailRegisterPrompt = EmailRegisterPrompt()
+    private val emailRegisterPrompt: EmailRegisterPrompt = EmailRegisterPrompt(),
+    private val outfitTryOnHandoff: OutfitTryOnHandoff = OutfitTryOnHandoff()
 ) {
     fun clearUserState() {
         closetChanges.clear()
         fittingGarmentHandoff.clear()
         onboardingGate.clear()
         emailRegisterPrompt.clear()
+        outfitTryOnHandoff.clear()
     }
 }

@@ -206,6 +206,19 @@ internal class FakeVtonApi : VtonApi {
         return ApiResponse(true, result, null)
     }
 
+    // FR-45 outfit fitting: the board part and the clothesIds parts of each call
+    val outfitCalls = mutableListOf<Pair<MultipartBody.Part, List<MultipartBody.Part>>>()
+
+    override suspend fun tryOnOutfit(
+        personImage: MultipartBody.Part,
+        garmentImage: MultipartBody.Part,
+        clothesIds: List<MultipartBody.Part>
+    ): ApiResponse<VtonResult> {
+        outfitCalls += garmentImage to clothesIds
+        error?.let { throw it }
+        return ApiResponse(true, result, null)
+    }
+
     override suspend fun quota(): ApiResponse<VtonQuota> = ApiResponse(true, VtonQuota(quota), null)
 }
 

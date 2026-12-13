@@ -124,6 +124,12 @@ dependencies {
     implementation(libs.coroutines.android)
     // FR-21: on-device background removal (ADR 0020)
     implementation(libs.mlkit.subject.segmentation)
+    // FR-45: guided full-body camera (CameraX) and on-device pose check (ADR 0035)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
+    implementation(libs.mlkit.pose.detection)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
