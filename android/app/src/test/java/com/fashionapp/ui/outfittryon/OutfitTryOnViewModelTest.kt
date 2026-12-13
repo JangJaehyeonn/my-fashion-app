@@ -121,7 +121,7 @@ class OutfitTryOnViewModelTest {
         // '4벌 입어보기' → photo source sheet → camera
         viewModel.requestPhoto()
         assertTrue(viewModel.state.value.showPhotoSource)
-        viewModel.chooseCamera()
+        viewModel.onCameraChosen(permissionGranted = true)
         assertEquals(OutfitTryOnStep.CAMERA, viewModel.state.value.step)
 
         // the 3-second shot comes back: board + ids are sent, the result shows with the new count
@@ -134,7 +134,7 @@ class OutfitTryOnViewModelTest {
         assertEquals(2, done.remainingThisWeek)
         assertEquals(listOf("coat", "shirt", "slacks", "sneakers"), done.resultPieces.map { it.name })
         assertFalse(done.isProcessing)
-        assertEquals("다시 만들기 (2회 남음)", OutfitTryOnCopy.retryLabel(done.remainingThisWeek))
+        assertEquals("다시 만들기 · 2회", OutfitTryOnCopy.retryLabel(done.remainingThisWeek))
 
         val (board, ids) = vtonApi.outfitCalls.single()
         assertTrue(disposition(board).contains("name=\"garmentImage\""))
@@ -239,19 +239,102 @@ class OutfitTryOnViewModelTest {
         authApi.consentAt = "2026-12-10T10:00:00"
         entry.open(listOf(shirt), null)
         viewModel.start()
-        viewModel.chooseCamera()
+        viewModel.onCameraChosen(permissionGranted = true)
 
         viewModel.onCameraDenied()
         assertEquals(OutfitTryOnStep.PICK, viewModel.state.value.step)
         assertEquals(OutfitTryOnCopy.MSG_CAMERA_DENIED, viewModel.state.value.message)
+        assertEquals(PhotoLaunch.GALLERY, viewModel.state.value.pendingLaunch)
+        viewModel.onLaunchHandled()
 
         viewModel.onPersonPhoto { parts() }
         assertEquals(OutfitTryOnStep.RESULT, viewModel.state.value.step)
         // '다시 만들기' → camera → close: back to the result
         viewModel.requestPhoto()
-        viewModel.chooseCamera()
+        viewModel.onCameraChosen(permissionGranted = true)
         viewModel.closeCamera()
         assertEquals(OutfitTryOnStep.RESULT, viewModel.state.value.step)
+    }
+
+    @Test
+    fun `camera without permission closes the sheet, asks once, and opens the camera when allowed`() {
+        entry.open(listOf(coat, shirt, slacks, sneakers), null)
+        viewModel.start()
+        viewModel.requestPhoto()
+        assertTrue(viewModel.state.value.showPhotoSource)
+
+        // issue #152: tapping '카메라로 찍기' must lead to the permission request, not nothing
+        viewModel.onCameraChosen(permissionGranted = false)
+        val asking = viewModel.state.value
+        assertFalse(asking.showPhotoSource)
+        assertEquals(PhotoLaunch.CAMERA_PERMISSION, asking.pendingLaunch)
+        assertEquals(OutfitTryOnStep.PICK, asking.step)
+
+        // the screen launched the system dialog once; the request is consumed
+        viewModel.onLaunchHandled()
+        assertNull(viewModel.state.value.pendingLaunch)
+
+        viewModel.onCameraPermissionResult(granted = true)
+        val camera = viewModel.state.value
+        assertEquals(OutfitTryOnStep.CAMERA, camera.step)
+        assertNull(camera.pendingLaunch)
+        assertNull(camera.message)
+
+        // closing the camera goes back to picking
+        viewModel.closeCamera()
+        assertEquals(OutfitTryOnStep.PICK, viewModel.state.value.step)
+    }
+
+    @Test
+    fun `denied camera permission explains and goes to the gallery`() {
+        entry.open(listOf(shirt, slacks), null)
+        viewModel.start()
+        viewModel.requestPhoto()
+
+        viewModel.onCameraChosen(permissionGranted = false)
+        viewModel.onLaunchHandled()
+        viewModel.onCameraPermissionResult(granted = false)
+
+        val denied = viewModel.state.value
+        assertEquals(OutfitTryOnStep.PICK, denied.step)
+        assertEquals(OutfitTryOnCopy.MSG_CAMERA_DENIED, denied.message)
+        assertEquals(PhotoLaunch.GALLERY, denied.pendingLaunch)
+    }
+
+    @Test
+    fun `gallery choice closes the sheet and asks the screen to open the picker`() {
+        entry.open(listOf(shirt), null)
+        viewModel.start()
+        viewModel.requestPhoto()
+
+        viewModel.chooseGallery()
+
+        assertFalse(viewModel.state.value.showPhotoSource)
+        assertEquals(PhotoLaunch.GALLERY, viewModel.state.value.pendingLaunch)
+        viewModel.onLaunchHandled()
+        assertNull(viewModel.state.value.pendingLaunch)
+    }
+
+    @Test
+    fun `handed-over pieces show the closet's current photo after a photo cleanup`() {
+        // the look was built before '사진 다듬기' replaced the shirt's photo
+        val oldShirt = shirt.copy(imageUrl = "/api/images/shirt-original.jpg")
+        clothesApi.clothes = listOf(shirt.copy(imageUrl = "/api/images/shirt-cleaned.png"), slacks)
+        entry.open(listOf(oldShirt, slacks), null)
+
+        viewModel.start()
+
+        val selection = viewModel.state.value.selection
+        assertEquals("/api/images/shirt-cleaned.png", selection[ClothesCategory.TOP]?.imageUrl)
+        assertEquals(listOf("/api/images/shirt-cleaned.png", slacks.imageUrl), selection.collagePieces().map { it.image })
+        assertEquals(listOf("shirt", "slacks"), selection.ids)
+    }
+
+    @Test
+    fun `result buttons stack when a label does not fit half the row`() {
+        // 360px row, 10px gap → 175px per button
+        assertTrue(ResultButtonLayout.fitsSideBySide(labelWidthPx = 140, rowWidthPx = 360, gapPx = 10, paddingPx = 32))
+        assertFalse(ResultButtonLayout.fitsSideBySide(labelWidthPx = 150, rowWidthPx = 360, gapPx = 10, paddingPx = 32))
     }
 
     @Test

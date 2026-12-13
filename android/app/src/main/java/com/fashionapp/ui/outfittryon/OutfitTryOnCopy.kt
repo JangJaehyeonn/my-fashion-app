@@ -47,7 +47,8 @@ object OutfitTryOnCopy {
     fun slotPick(category: ClothesCategory): String = "+ ${category.label} 고르기"
 
     /** "다시 만들기 (N회 남음)"; without a known count just "다시 만들기". */
-    fun retryLabel(remaining: Int?): String = if (remaining == null) "다시 만들기" else "다시 만들기 (${remaining}회 남음)"
+    /** One line on the result screen's outlined button (FR-45 bug fix: the longer label wrapped and was cut). */
+    fun retryLabel(remaining: Int?): String = if (remaining == null) "다시 만들기" else "다시 만들기 · ${remaining}회"
 
     /** The start button works with one piece or more, while not processing and while fittings are left. */
     fun canStart(count: Int, isProcessing: Boolean, remaining: Int?): Boolean =
