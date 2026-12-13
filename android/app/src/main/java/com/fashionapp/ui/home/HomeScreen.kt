@@ -79,6 +79,8 @@ import com.fashionapp.ui.common.LoadFailedNotice
 import com.fashionapp.ui.common.OutfitCollage
 import com.fashionapp.ui.common.OutfitNameChips
 import com.fashionapp.ui.common.SampleClosetButton
+import com.fashionapp.ui.outfittryon.OutfitTryOnCopy
+import com.fashionapp.ui.outfittryon.OutfitTryOnEntryViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fashionapp.ui.theme.WearonColors
@@ -95,9 +97,12 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     wearViewModel: HomeWearViewModel = hiltViewModel(),
     shareViewModel: OutfitShareViewModel = hiltViewModel(),
-    onGoToCloset: () -> Unit = {}
+    tryOnViewModel: OutfitTryOnEntryViewModel = hiltViewModel(),
+    onGoToCloset: () -> Unit = {},
+    onTryOnLook: () -> Unit = {}
 ) {
     val shareState by shareViewModel.state.collectAsState()
+    val tryOnRemaining by tryOnViewModel.remainingThisWeek.collectAsState()
     val weekCard by wearViewModel.weekCard.collectAsState()
     val weekFailed by wearViewModel.weekFailed.collectAsState()
     val wearMessage by wearViewModel.message.collectAsState()
@@ -121,6 +126,8 @@ fun HomeScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onResume()
         wearViewModel.onResume()
+        // FR-45: a fitting made on the try-on screen changes this week's count
+        tryOnViewModel.refresh()
     }
 
     // 허용·거부 어느 쪽이든 결과를 받으면 날씨를 불러옴 (거부 시 서울로 대체)
@@ -245,7 +252,12 @@ fun HomeScreen(
                     viewModel = viewModel,
                     wearViewModel = wearViewModel,
                     onRegister = onRegister,
-                    onShareLook = shareViewModel::openSituation
+                    onShareLook = shareViewModel::openSituation,
+                    tryOnLine = tryOnRemaining?.let(OutfitTryOnCopy::weeklyLine),
+                    onTryOnLook = { look, situation ->
+                        tryOnViewModel.open(look.items, situation)
+                        onTryOnLook()
+                    }
                 )
             }
 
@@ -278,7 +290,9 @@ private fun RecommendSection(
     viewModel: HomeViewModel,
     wearViewModel: HomeWearViewModel,
     onRegister: () -> Unit,
-    onShareLook: (LookCard, Situation) -> Unit
+    onShareLook: (LookCard, Situation) -> Unit,
+    tryOnLine: String?,
+    onTryOnLook: (LookCard, Situation) -> Unit
 ) {
     val recordedLooks by wearViewModel.recorded.collectAsState()
     val savingLooks by wearViewModel.saving.collectAsState()
@@ -354,7 +368,9 @@ private fun RecommendSection(
                     laundryStateOf = laundryStateOf,
                     onWorn = wearViewModel::recordWorn,
                     onLaundry = wearViewModel::putInLaundry,
-                    onShare = { look -> onShareLook(look, selectedSituation) }
+                    onShare = { look -> onShareLook(look, selectedSituation) },
+                    tryOnLine = tryOnLine,
+                    onTryOn = { look -> onTryOnLook(look, selectedSituation) }
                 )
             }
     }
@@ -522,7 +538,9 @@ private fun LookPager(
     laundryStateOf: (LookCard) -> LaundryButtonState,
     onWorn: (LookCard) -> Unit,
     onLaundry: (LookCard) -> Unit,
-    onShare: (LookCard) -> Unit
+    onShare: (LookCard) -> Unit,
+    tryOnLine: String?,
+    onTryOn: (LookCard) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { looks.size })
     // 추천이 새로 오면 첫 장부터 다시 보여줌
@@ -552,7 +570,25 @@ private fun LookPager(
             Column {
                 LookCardView(index = page, look = looks[page], onShare = { onShare(looks[page]) })
                 Spacer(Modifier.height(10.dp))
-                WornTodayButton(state = wearStateOf(looks[page]), onClick = { onWorn(looks[page]) })
+                // FR-45: outlined "오늘 이거 입었어요" | filled "이 코디 입어보기", then this week's count on the right
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WornTodayButton(
+                        state = wearStateOf(looks[page]),
+                        onClick = { onWorn(looks[page]) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TryOnLookButton(onClick = { onTryOn(looks[page]) }, modifier = Modifier.weight(1f))
+                }
+                tryOnLine?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        it,
+                        fontSize = 12.sp,
+                        color = WearonColors.SubText,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 LaundryButton(state = laundryStateOf(looks[page]), onClick = { onLaundry(looks[page]) })
             }
         }
@@ -618,12 +654,19 @@ private fun LookCardView(index: Int, look: LookCard, onShare: () -> Unit) {
 }
 
 @Composable
-private fun WornTodayButton(state: WearButtonState, onClick: () -> Unit) {
+private fun TryOnLookButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    GradientButton(onClick = onClick, modifier = modifier.height(48.dp)) {
+        Text(OutfitTryOnCopy.ENTRY_BUTTON, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun WornTodayButton(state: WearButtonState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val done = state == WearButtonState.DONE
     OutlinedButton(
         onClick = onClick,
         enabled = state == WearButtonState.IDLE,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
+        modifier = modifier.height(48.dp),
         shape = WearonShapes.Card,
         border = BorderStroke(1.dp, if (done) WearonColors.Beige else WearonColors.Ink),
         colors = ButtonDefaults.outlinedButtonColors(

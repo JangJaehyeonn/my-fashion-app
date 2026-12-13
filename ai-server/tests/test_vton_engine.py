@@ -269,3 +269,81 @@ def test_gemini_client_is_created_lazily_with_the_key(monkeypatch: pytest.Monkey
     first = vton_gemini._get_client()
     assert vton_gemini._get_client() is first
     assert created == ["test-not-a-real-key"]
+
+
+# ---- FR-45: outfit mode ----
+
+def post_outfit(api: TestClient, mode: str | None) -> Any:
+    data = {"garment_desc": "outer: 검정 코트; top: 흰색 셔츠; bottom: 검정 슬랙스"}
+    if mode is not None:
+        data["mode"] = mode
+    return api.post(
+        "/ai/vton",
+        files={
+            "person_image": ("person.jpg", b"person-jpeg", "image/jpeg"),
+            "garment_image": ("outfit_board.png", b"board-png", "image/png"),
+        },
+        data=data,
+    )
+
+
+def test_outfit_mode_uses_the_outfit_board_prompt(api: TestClient, space: FakeSpace,
+                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    use_engine(monkeypatch, "gemini")
+    gemini = fake_gemini(monkeypatch, image_response(b"outfit-result"))
+
+    response = post_outfit(api, "outfit")
+
+    assert response.status_code == 200
+    assert response.json()["resultImageBase64"] == base64.b64encode(b"outfit-result").decode("utf-8")
+    prompt, person, board = gemini.calls[0]["contents"]
+    assert prompt.startswith(vton_gemini.OUTFIT_TRYON_PROMPT)
+    assert prompt != vton_gemini.TRYON_PROMPT
+    assert "검정 코트" in prompt and "흰색 셔츠" in prompt and "검정 슬랙스" in prompt
+    assert (person.inline_data.data, board.inline_data.data) == (b"person-jpeg", b"board-png")
+
+
+@pytest.mark.parametrize("mode", [None, "single"])
+def test_single_mode_and_default_keep_the_original_prompt(api: TestClient, space: FakeSpace,
+                                                          monkeypatch: pytest.MonkeyPatch, mode: str | None) -> None:
+    use_engine(monkeypatch, "gemini")
+    gemini = fake_gemini(monkeypatch, image_response(b"single-result"))
+
+    response = post_outfit(api, mode)
+
+    assert response.status_code == 200
+    assert gemini.calls[0]["contents"][0] == vton_gemini.TRYON_PROMPT
+
+
+def test_unknown_mode_is_rejected_without_a_call(api: TestClient, space: FakeSpace,
+                                                monkeypatch: pytest.MonkeyPatch) -> None:
+    use_engine(monkeypatch, "gemini")
+    gemini = fake_gemini(monkeypatch, image_response(b"never"))
+
+    response = post_outfit(api, "layered")
+
+    assert response.status_code == 400
+    assert gemini.calls == []
+
+
+def test_outfit_prompt_wears_every_garment_and_keeps_the_person() -> None:
+    prompt = vton_gemini.OUTFIT_TRYON_PROMPT
+    assert "outfit board" in prompt
+    assert "wearing every garment" in prompt
+    assert "Do not leave out any garment" in prompt
+    for words in ("face", "body shape", "pose", "background"):
+        assert words in prompt
+
+
+def test_outfit_prompt_without_desc_is_the_plain_board_prompt() -> None:
+    assert vton_gemini.build_prompt("outfit", "  ") == vton_gemini.OUTFIT_TRYON_PROMPT
+    assert vton_gemini.build_prompt("single", "흰색 셔츠") == vton_gemini.TRYON_PROMPT
+
+
+def test_idm_engine_ignores_outfit_mode(api: TestClient, space: FakeSpace, monkeypatch: pytest.MonkeyPatch) -> None:
+    use_engine(monkeypatch, "idm")
+
+    response = post_outfit(api, "outfit")
+
+    assert response.status_code == 200
+    assert len(space.calls) == 1

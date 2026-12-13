@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.model.Situation
 import com.fashionapp.data.repository.ShareCardReporter
 import com.fashionapp.data.repository.WearRepository
+import com.fashionapp.ui.common.CollagePiece
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +73,12 @@ class OutfitShareViewModel @Inject constructor(
     fun openSituation(look: LookCard, situation: Situation) {
         if (look.items.isEmpty()) return
         _state.update { it.copy(sheet = sheetOf(OutfitShareFormatter.situation(look, situation), null)) }
+    }
+
+    /** FR-45 "공유 카드로" on the outfit try-on result. */
+    fun openTryOn(pieces: List<CollagePiece>, resultImageUrl: String, situation: Situation?) {
+        if (pieces.isEmpty()) return
+        _state.update { it.copy(sheet = sheetOf(OutfitShareFormatter.tryOn(pieces, resultImageUrl, situation), null)) }
     }
 
     fun setTitle(input: String) = updateSheet { sheet ->

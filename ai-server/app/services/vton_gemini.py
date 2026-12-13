@@ -23,6 +23,23 @@ TRYON_PROMPT = (
     "Return only the edited photo."
 )
 
+# FR-45: the second image is an app-made outfit board (several garments laid out flat on white).
+OUTFIT_TRYON_PROMPT = (
+    "The first image is a full-body photo of a person. The second image is an outfit board: "
+    "several garments (for example an outer layer, a top, a bottom and shoes) laid out flat on a white background. "
+    "Create one photo of the same person wearing every garment from the outfit board at the same time, "
+    "each on the right part of the body. Do not leave out any garment from the board. "
+    "Keep the person's face, body shape, pose and the background exactly as in the first image. "
+    "Keep each garment's color, pattern and logos exactly as on the board. "
+    "Do not put the white board, shadows of the flat lay or any text into the result. "
+    "The result is a single photo with the same framing and aspect ratio as the first image. "
+    "Return only the edited photo."
+)
+
+VTON_MODE_SINGLE = "single"
+VTON_MODE_OUTFIT = "outfit"
+VTON_MODES = (VTON_MODE_SINGLE, VTON_MODE_OUTFIT)
+
 # Smallest output size per model family (model name prefix → ImageConfig.image_size).
 # gemini-2.5-flash-image has no size option (fixed 1K), so it gets no image config.
 SMALLEST_IMAGE_SIZE: dict[str, str] = {
@@ -57,9 +74,26 @@ def build_config(model: str) -> types.GenerateContentConfig:
     return types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=image_config)
 
 
-def build_contents(person: bytes, person_mime: str, garment: bytes, garment_mime: str) -> list[Any]:
+def build_prompt(mode: str = VTON_MODE_SINGLE, garment_desc: str = "") -> str:
+    """Single keeps the FR-36/37 prompt as is. Outfit names the pieces the server listed so none is dropped."""
+    if mode != VTON_MODE_OUTFIT:
+        return TRYON_PROMPT
+    desc = garment_desc.strip()
+    if not desc:
+        return OUTFIT_TRYON_PROMPT
+    return f"{OUTFIT_TRYON_PROMPT} The outfit board contains: {desc}."
+
+
+def build_contents(
+    person: bytes,
+    person_mime: str,
+    garment: bytes,
+    garment_mime: str,
+    mode: str = VTON_MODE_SINGLE,
+    garment_desc: str = "",
+) -> list[Any]:
     return [
-        TRYON_PROMPT,
+        build_prompt(mode, garment_desc),
         types.Part.from_bytes(data=person, mime_type=person_mime),
         types.Part.from_bytes(data=garment, mime_type=garment_mime),
     ]
@@ -81,16 +115,23 @@ def extract_image(response: types.GenerateContentResponse) -> bytes:
     raise GeminiTryOnError(f"Gemini 응답에 이미지가 없습니다 (finish_reason={candidate.finish_reason})")
 
 
-async def gemini_try_on(person: bytes, person_mime: str, garment: bytes, garment_mime: str) -> str:
+async def gemini_try_on(
+    person: bytes,
+    person_mime: str,
+    garment: bytes,
+    garment_mime: str,
+    mode: str = VTON_MODE_SINGLE,
+    garment_desc: str = "",
+) -> str:
     model = settings.vton_gemini_model
     try:
         response = await _get_client().aio.models.generate_content(
             model=model,
-            contents=build_contents(person, person_mime, garment, garment_mime),
+            contents=build_contents(person, person_mime, garment, garment_mime, mode, garment_desc),
             config=build_config(model),
         )
         image = extract_image(response)
     except Exception:
-        logger.exception("Gemini 가상 피팅 실패 (model=%s)", model)
+        logger.exception("Gemini 가상 피팅 실패 (model=%s, mode=%s)", model, mode)
         raise
     return base64.b64encode(image).decode("utf-8")

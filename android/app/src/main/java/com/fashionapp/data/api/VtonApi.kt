@@ -19,6 +19,15 @@ interface VtonApi {
         @Part("garmentDesc") garmentDesc: RequestBody
     ): ApiResponse<VtonResult>
 
+    /** FR-45: outfit fitting. [garmentImage] is the outfit board, [clothesIds] one "clothesIds" part per piece. */
+    @Multipart
+    @POST("vton")
+    suspend fun tryOnOutfit(
+        @Part personImage: MultipartBody.Part,
+        @Part garmentImage: MultipartBody.Part,
+        @Part clothesIds: List<MultipartBody.Part>
+    ): ApiResponse<VtonResult>
+
     // FR-37: '이번 주 남은 피팅 N회'
     @GET("vton/quota")
     suspend fun quota(): ApiResponse<VtonQuota>

@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -18,16 +19,10 @@ import android.text.TextPaint
 import android.text.TextUtils
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
-import androidx.core.graphics.drawable.toBitmap
+import com.fashionapp.ui.common.CollageCanvas
 import com.fashionapp.ui.common.CollagePiece
-import com.fashionapp.ui.common.ImageTransparency
-import com.fashionapp.ui.common.OutfitCollageLayout
 import com.fashionapp.ui.theme.WearonColors
 import java.io.File
-import kotlin.math.min
 
 /**
  * FR-43: draws an outfit share card (week or situation) on the device and hands it to the share sheet,
@@ -39,32 +34,27 @@ object OutfitShareRenderer {
     private const val FILE = "wearon_outfit.png"
     private const val MARGIN = OutfitShareLayout.MARGIN
     private const val CELL_CORNER = 28f
-    private const val PIECE_CORNER = 14f
     private const val PHOTO_SIZE = 600
+    private const val RESULT_PHOTO_SIZE = 1400
 
     private val ink = WearonColors.Ink.toArgb()
     private val ivory = WearonColors.Ivory.toArgb()
     private val beige = WearonColors.Beige.toArgb()
-    private val white = WearonColors.White.toArgb()
     private val sub = WearonColors.SubText.toArgb()
     private val accent = WearonColors.Accent.toArgb()
     private val tint = WearonColors.TintLavender.toArgb()
-    private val line = WearonColors.Line.toArgb()
     private val hero = WearonColors.HeroGradient.map { it.toArgb() }.toIntArray()
 
     /** Loads every photo the card draws (software bitmaps). A photo that fails to load is left out. */
     suspend fun loadPhotos(context: Context, content: OutfitShareContent): Map<Any, Bitmap> {
-        val pieces = when (content) {
-            is OutfitShareContent.Week -> content.cells.flatMap { it.pieces }
-            is OutfitShareContent.Situation -> content.pieces
+        val models = when (content) {
+            is OutfitShareContent.Week -> content.cells.flatMap { it.pieces }.mapNotNull { it.image }
+            // FR-45: the try-on result is drawn larger than a piece
+            is OutfitShareContent.Situation -> content.photo?.let { listOf(it) }
+                ?: content.pieces.mapNotNull { it.image }
         }
-        val photos = mutableMapOf<Any, Bitmap>()
-        pieces.mapNotNull { it.image }.distinct().forEach { model ->
-            val request = ImageRequest.Builder(context).data(model).allowHardware(false).size(PHOTO_SIZE).build()
-            val result = context.imageLoader.execute(request)
-            if (result is SuccessResult) photos[model] = result.drawable.toBitmap()
-        }
-        return photos
+        val size = if (content is OutfitShareContent.Situation && content.photo != null) RESULT_PHOTO_SIZE else PHOTO_SIZE
+        return CollageCanvas.loadPhotos(context, models, size)
     }
 
     fun render(content: OutfitShareContent, ratio: ShareRatio, photos: Map<Any, Bitmap>): Bitmap {
@@ -162,7 +152,12 @@ object OutfitShareRenderer {
 
         val area = OutfitShareLayout.situationCollage(ratio).toRectF()
         canvas.drawRoundRect(area, CELL_CORNER, CELL_CORNER, fill(beige))
-        drawCollage(canvas, RectF(area.left + 16f, area.top + 16f, area.right - 16f, area.bottom - 16f), content.pieces, photos)
+        val resultPhoto = content.photo?.let { photos[it] }
+        if (resultPhoto != null) {
+            drawResultPhoto(canvas, area, resultPhoto)
+        } else {
+            drawCollage(canvas, RectF(area.left + 16f, area.top + 16f, area.right - 16f, area.bottom - 16f), content.pieces, photos)
+        }
 
         val logo = textPaint(40f, ink, bold = true).apply {
             letterSpacing = 0.2f
@@ -188,46 +183,18 @@ object OutfitShareRenderer {
 
     private fun CardBox.toRectF() = RectF(left, top, right, bottom)
 
-    // ---- FR-40 collage on a canvas: same layout as the app's OutfitCollage ----
+    // ---- FR-40 collage on a canvas: same layout as the app's OutfitCollage (shared with the FR-45 board) ----
 
-    private fun drawCollage(canvas: Canvas, area: RectF, pieces: List<CollagePiece>, photos: Map<Any, Bitmap>) {
-        OutfitCollageLayout.place(pieces).forEach { (piece, rect) ->
-            val box = RectF(
-                area.left + area.width() * rect.left, area.top + area.height() * rect.top,
-                area.left + area.width() * rect.right, area.top + area.height() * rect.bottom
-            )
-            val photo = piece.image?.let { photos[it] }
-            if (photo == null) {
-                canvas.drawRoundRect(box, PIECE_CORNER, PIECE_CORNER, fill(line))
-            } else {
-                drawPiece(canvas, box, photo)
-            }
-        }
-    }
+    private fun drawCollage(canvas: Canvas, area: RectF, pieces: List<CollagePiece>, photos: Map<Any, Bitmap>) =
+        CollageCanvas.drawCollage(canvas, area, pieces, photos)
 
-    /** Fits (contain) the photo in its box. Opaque photos sit on a white rounded card with a light shadow. */
-    private fun drawPiece(canvas: Canvas, box: RectF, photo: Bitmap) {
-        val transparent = ImageTransparency.hasTransparentCorners(photo.width, photo.height) { x, y ->
-            photo.getPixel(x, y) ushr 24
-        }
-        val pad = if (transparent) 0f else 8f
-        val fitted = contain(photo.width, photo.height, RectF(box.left + pad, box.top + pad, box.right - pad, box.bottom - pad))
-        if (!transparent) {
-            val card = RectF(fitted.left - pad, fitted.top - pad, fitted.right + pad, fitted.bottom + pad)
-            val cardPaint = fill(white).apply { setShadowLayer(8f, 0f, 6f, 0x1F000000) }
-            canvas.drawRoundRect(card, PIECE_CORNER, PIECE_CORNER, cardPaint)
-        }
+    /** FR-45: the try-on result photo fills the collage area (contain), clipped to its rounded corners. */
+    private fun drawResultPhoto(canvas: Canvas, area: RectF, photo: Bitmap) {
+        val fitted = CollageCanvas.contain(photo.width, photo.height, area)
+        canvas.save()
+        canvas.clipPath(Path().apply { addRoundRect(area, CELL_CORNER, CELL_CORNER, Path.Direction.CW) })
         canvas.drawBitmap(photo, Rect(0, 0, photo.width, photo.height), fitted, Paint(Paint.FILTER_BITMAP_FLAG))
-    }
-
-    private fun contain(srcWidth: Int, srcHeight: Int, box: RectF): RectF {
-        if (srcWidth <= 0 || srcHeight <= 0) return box
-        val scale = min(box.width() / srcWidth, box.height() / srcHeight)
-        val w = srcWidth * scale
-        val h = srcHeight * scale
-        val left = box.left + (box.width() - w) / 2
-        val top = box.top + (box.height() - h) / 2
-        return RectF(left, top, left + w, top + h)
+        canvas.restore()
     }
 
     private fun baseline(rect: RectF, paint: TextPaint): Float = rect.centerY() - (paint.descent() + paint.ascent()) / 2

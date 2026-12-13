@@ -1,0 +1,450 @@
+package com.fashionapp.ui.outfittryon
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
+import com.fashionapp.data.model.Clothes
+import com.fashionapp.data.model.ClothesCategory
+import com.fashionapp.ui.common.GradientButton
+import com.fashionapp.ui.common.LoadFailedNotice
+import com.fashionapp.ui.common.OutfitCollage
+import com.fashionapp.ui.common.OutfitNameChips
+import com.fashionapp.ui.common.displayName
+import com.fashionapp.ui.fitting.FittingCopy
+import com.fashionapp.ui.fitting.VtonConsentDialog
+import com.fashionapp.ui.home.OutfitShareSheet
+import com.fashionapp.ui.home.OutfitShareViewModel
+import com.fashionapp.ui.theme.WearonColors
+import com.fashionapp.ui.theme.WearonShapes
+
+/** FR-45 '코디 통째로 입어보기': picking → (camera) → result, with the fitting loading view while generating. */
+@Composable
+fun OutfitTryOnScreen(
+    onBack: () -> Unit,
+    viewModel: OutfitTryOnViewModel = hiltViewModel(),
+    shareViewModel: OutfitShareViewModel = hiltViewModel()
+) {
+    val context = LocalContext.current
+    val state by viewModel.state.collectAsState()
+    val shareState by shareViewModel.state.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) { viewModel.start() }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
+    LaunchedEffect(shareState.message) {
+        shareState.message?.let {
+            snackbarHostState.showSnackbar(it)
+            shareViewModel.clearMessage()
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        uri?.let { viewModel.onPersonPhoto(context, it) }
+    }
+    fun openGallery() = galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            viewModel.chooseCamera()
+        } else {
+            // ui-spec: without the camera permission, explain and go to the gallery
+            viewModel.onCameraDenied()
+            openGallery()
+        }
+    }
+    fun openCamera() {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.chooseCamera()
+        } else {
+            viewModel.dismissPhotoSource()
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    if (state.showConsent) {
+        VtonConsentDialog(
+            isSaving = state.isSavingConsent,
+            onAgree = viewModel::agreeAndContinue,
+            onDismiss = viewModel::dismissConsent
+        )
+    }
+    if (state.showPhotoSource) {
+        PhotoSourceSheet(
+            onCamera = ::openCamera,
+            onGallery = {
+                viewModel.chooseGallery()
+                openGallery()
+            },
+            onDismiss = viewModel::dismissPhotoSource
+        )
+    }
+    state.pickingSlot?.let { slot ->
+        SlotPickerSheet(
+            slot = slot,
+            choices = state.choices(slot),
+            selected = state.selection[slot],
+            onPick = viewModel::pick,
+            onRemove = { viewModel.removeSlot(slot) },
+            onDismiss = viewModel::closeSlot
+        )
+    }
+    shareState.sheet?.let { OutfitShareSheet(sheet = it, viewModel = shareViewModel) }
+
+    if (state.step == OutfitTryOnStep.CAMERA) {
+        BackHandler(onBack = viewModel::closeCamera)
+        GuidedCamera(
+            pieces = state.selection.collagePieces(),
+            onCaptured = { uri -> viewModel.onPersonPhoto(context, uri) },
+            onClose = viewModel::closeCamera,
+            onUnavailable = {
+                viewModel.onCameraDenied()
+                openGallery()
+            }
+        )
+        return
+    }
+    if (state.step == OutfitTryOnStep.RESULT) BackHandler(onBack = viewModel::backToPick)
+
+    Scaffold(
+        containerColor = WearonColors.Ivory,
+        contentWindowInsets = WindowInsets(0),
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { if (state.step == OutfitTryOnStep.RESULT) viewModel.backToPick() else onBack() },
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로", tint = WearonColors.Ink)
+                }
+            }
+            when {
+                state.isProcessing -> ProcessingView()
+                state.step == OutfitTryOnStep.RESULT && state.result != null -> ResultView(
+                    state = state,
+                    onRetry = viewModel::requestPhoto,
+                    onShare = {
+                        state.result?.let { result ->
+                            shareViewModel.openTryOn(state.resultPieces, result.resultImageUrl, state.situation)
+                        }
+                    }
+                )
+                else -> PickView(state = state, viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickView(state: OutfitTryOnState, viewModel: OutfitTryOnViewModel) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
+    ) {
+        Text(OutfitTryOnCopy.PICK_TITLE, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+        Spacer(Modifier.height(4.dp))
+        Text(OutfitTryOnCopy.PICK_SUBTITLE, fontSize = 13.sp, color = WearonColors.SubText)
+        Spacer(Modifier.height(20.dp))
+
+        if (state.closetFailed && state.closet.isEmpty()) {
+            LoadFailedNotice(OutfitTryOnCopy.MSG_CLOSET_FAILED, onRetry = viewModel::loadCloset)
+            Spacer(Modifier.height(16.dp))
+        }
+
+        OutfitSelection.SLOTS.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { slot ->
+                    SlotCard(
+                        slot = slot,
+                        clothes = state.selection[slot],
+                        onClick = { viewModel.openSlot(slot) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            OutfitTryOnCopy.PICK_NOTICE,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = WearonColors.Accent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(WearonShapes.Image)
+                .background(WearonColors.TintLavender)
+                .padding(12.dp)
+        )
+
+        Spacer(Modifier.height(20.dp))
+        GradientButton(
+            onClick = viewModel::requestPhoto,
+            enabled = state.canStart,
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            Text(OutfitTryOnCopy.startLabel(state.selection.count), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        state.remainingThisWeek?.let { remaining ->
+            Spacer(Modifier.height(8.dp))
+            Text(FittingCopy.remainingLabel(remaining), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(FittingCopy.TRANSFER_NOTICE, fontSize = 12.sp, color = WearonColors.SubText)
+    }
+}
+
+/** Picked: purple 2dp border + photo + "바꾸기". Empty: purple dashed border + "+ {종류} 고르기" + "안 골라도 돼요". */
+@Composable
+private fun SlotCard(slot: ClothesCategory, clothes: Clothes?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val base = modifier
+        .aspectRatio(3f / 4f)
+        .clip(WearonShapes.Card)
+        .background(WearonColors.White)
+    val bordered = if (clothes != null) {
+        base.border(2.dp, WearonColors.Accent, WearonShapes.Card)
+    } else {
+        base.drawBehind {
+            drawRoundRect(
+                color = WearonColors.Accent,
+                cornerRadius = CornerRadius(16.dp.toPx()),
+                style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
+            )
+        }
+    }
+    Box(bordered.clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        if (clothes != null) {
+            Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                AsyncImage(
+                    model = clothes.imageUrl,
+                    contentDescription = "${slot.label}: ${clothes.displayName()}",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.weight(1f).fillMaxWidth().clip(WearonShapes.Image).background(WearonColors.Beige)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    clothes.displayName(),
+                    fontSize = 12.sp,
+                    color = WearonColors.Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(OutfitTryOnCopy.SLOT_CHANGE, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Accent)
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(OutfitTryOnCopy.slotPick(slot), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Accent)
+                Spacer(Modifier.height(4.dp))
+                Text(OutfitTryOnCopy.SLOT_OPTIONAL, fontSize = 12.sp, color = WearonColors.SubText)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SlotPickerSheet(
+    slot: ClothesCategory,
+    choices: List<Clothes>,
+    selected: Clothes?,
+    onPick: (Clothes) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = WearonColors.White) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            Text(OutfitTryOnCopy.slotPick(slot).removePrefix("+ "), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+            Spacer(Modifier.height(12.dp))
+            if (choices.isEmpty()) {
+                Text(OutfitTryOnCopy.SLOT_EMPTY_CLOSET, fontSize = 14.sp, color = WearonColors.SubText)
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.heightIn(max = 420.dp)
+                ) {
+                    items(choices, key = { it.id }) { clothes ->
+                        val isSelected = clothes.id == selected?.id
+                        Column(
+                            Modifier
+                                .clip(WearonShapes.Image)
+                                .border(if (isSelected) 2.dp else 1.dp, if (isSelected) WearonColors.Accent else WearonColors.Line, WearonShapes.Image)
+                                .clickable { onPick(clothes) }
+                                .padding(6.dp)
+                        ) {
+                            AsyncImage(
+                                model = clothes.imageUrl,
+                                contentDescription = clothes.displayName(),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(WearonColors.Beige)
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(clothes.displayName(), fontSize = 11.sp, color = WearonColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            if (selected != null) {
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = onRemove, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                    Text(OutfitTryOnCopy.SLOT_REMOVE, fontSize = 14.sp, color = WearonColors.SubText)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PhotoSourceSheet(onCamera: () -> Unit, onGallery: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = WearonColors.White) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GradientButton(onClick = onCamera, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(OutfitTryOnCopy.SOURCE_CAMERA, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(
+                onClick = onGallery,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = WearonShapes.Card,
+                border = BorderStroke(1.dp, WearonColors.Ink),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = WearonColors.Ink)
+            ) {
+                Text(OutfitTryOnCopy.SOURCE_GALLERY, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** Same loading view as the single-piece fitting: spinner and the 1–2 minute notice. */
+@Composable
+private fun ProcessingView() {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp, color = WearonColors.Primary)
+        Spacer(Modifier.height(16.dp))
+        Text(OutfitTryOnCopy.PROCESSING, fontSize = 13.sp, color = WearonColors.SubText, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun ResultView(state: OutfitTryOnState, onRetry: () -> Unit, onShare: () -> Unit) {
+    val result = state.result ?: return
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
+    ) {
+        Text(OutfitTryOnCopy.RESULT_TITLE, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+        Spacer(Modifier.height(16.dp))
+        AsyncImage(
+            model = result.resultImageUrl,
+            contentDescription = "가상 피팅 결과",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxWidth().clip(WearonShapes.Card).background(WearonColors.Beige)
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(OutfitTryOnCopy.RESULT_WORN, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+        Spacer(Modifier.height(8.dp))
+        OutfitNameChips(state.resultPieces)
+        Spacer(Modifier.height(12.dp))
+        Text(OutfitTryOnCopy.RESULT_NOTICE, fontSize = 12.sp, lineHeight = 18.sp, color = WearonColors.SubText)
+        Spacer(Modifier.height(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = onRetry,
+                enabled = state.remainingThisWeek != 0,
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = WearonShapes.Card,
+                border = BorderStroke(1.dp, WearonColors.Ink),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = WearonColors.Ink)
+            ) {
+                Text(OutfitTryOnCopy.retryLabel(state.remainingThisWeek), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            GradientButton(onClick = onShare, modifier = Modifier.weight(1f).height(52.dp)) {
+                Text(OutfitTryOnCopy.RESULT_SHARE, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}

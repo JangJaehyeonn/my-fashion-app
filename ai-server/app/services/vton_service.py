@@ -7,7 +7,7 @@ from pathlib import Path
 from gradio_client import Client, handle_file
 
 from app.core.config import VTON_ENGINE_GEMINI, settings
-from app.services.vton_gemini import gemini_try_on
+from app.services.vton_gemini import VTON_MODE_SINGLE, gemini_try_on
 
 # uvicorn이 핸들러를 붙여둔 로거를 써야 docker logs에 그대로 찍힘
 logger = logging.getLogger("uvicorn.error")
@@ -60,10 +60,14 @@ async def virtual_try_on(
     garment_desc: str,
     person_mime: str = "image/jpeg",
     garment_mime: str = "image/jpeg",
+    mode: str = VTON_MODE_SINGLE,
 ) -> str:
-    """FR-36: VTON_ENGINE picks the engine. Both return the result image as base64 and raise on failure."""
+    """FR-36: VTON_ENGINE picks the engine. Both return the result image as base64 and raise on failure.
+
+    FR-45: mode=outfit means the garment image is an outfit board; only the Gemini prompt changes.
+    """
     if settings.vton_engine == VTON_ENGINE_GEMINI:
-        return await gemini_try_on(person_bytes, person_mime, garment_bytes, garment_mime)
+        return await gemini_try_on(person_bytes, person_mime, garment_bytes, garment_mime, mode, garment_desc)
     return await _idm_try_on(person_bytes, garment_bytes, garment_desc)
 
 

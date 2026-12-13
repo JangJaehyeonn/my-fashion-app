@@ -25,6 +25,9 @@ import java.util.concurrent.Executor;
 @Component
 public class AiServerClient {
 
+    public static final String VTON_MODE_SINGLE = "single";
+    public static final String VTON_MODE_OUTFIT = "outfit";
+
     private final RestClient restClient;
     // 가상 피팅 전용 — read 타임아웃이 일반 호출보다 김 (RestClientConfig 참고)
     private final RestClient vtonRestClient;
@@ -93,12 +96,19 @@ public class AiServerClient {
     }
 
     public CompletableFuture<AiVtonResponse> virtualTryOn(MultipartFile personImage, MultipartFile garmentImage, String garmentDesc) {
+        return virtualTryOn(personImage, garmentImage, garmentDesc, VTON_MODE_SINGLE);
+    }
+
+    /** FR-45: mode "outfit" tells the AI server the garment image is an outfit board with several pieces. */
+    public CompletableFuture<AiVtonResponse> virtualTryOn(MultipartFile personImage, MultipartFile garmentImage,
+                                                          String garmentDesc, String mode) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 MultipartBodyBuilder builder = new MultipartBodyBuilder();
                 addImagePart(builder, "person_image", personImage);
                 addImagePart(builder, "garment_image", garmentImage);
                 builder.part("garment_desc", garmentDesc != null ? garmentDesc : "");
+                builder.part("mode", mode != null ? mode : VTON_MODE_SINGLE);
 
                 return vtonRestClient.post()
                         .uri(aiServerUrl + "/ai/vton")

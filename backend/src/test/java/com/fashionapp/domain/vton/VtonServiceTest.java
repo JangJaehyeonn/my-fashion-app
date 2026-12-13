@@ -1,5 +1,7 @@
 package com.fashionapp.domain.vton;
 
+import com.fashionapp.domain.clothes.Clothes;
+import com.fashionapp.domain.clothes.ClothesRepository;
 import com.fashionapp.domain.consent.ConsentType;
 import com.fashionapp.domain.event.EventRecorder;
 import com.fashionapp.domain.event.EventType;
@@ -30,6 +32,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,6 +67,7 @@ class VtonServiceTest {
     @Mock EventRecorder eventRecorder;
     @Mock RedisTemplate<String, String> redisTemplate;
     @Mock ValueOperations<String, String> ops;
+    @Mock ClothesRepository clothesRepository;
 
     private final Map<String, String> redis = new HashMap<>();
     private final UUID userId = UUID.randomUUID();
@@ -96,7 +100,7 @@ class VtonServiceTest {
     private VtonService service(String engine, String model, int weeklyLimit) {
         return new VtonService(userRepository, aiServerClient, imageStorage, eventRecorder,
                 new VtonWeeklyLimiter(redisTemplate, CLOCK, weeklyLimit),
-                new VtonResultCache(redisTemplate, Duration.ofDays(7), engine, model));
+                new VtonResultCache(redisTemplate, Duration.ofDays(7), engine, model), clothesRepository);
     }
 
     private VtonService service() {
@@ -114,6 +118,8 @@ class VtonServiceTest {
         AiVtonResponse response = new AiVtonResponse();
         ReflectionTestUtils.setField(response, "resultImageBase64", Base64.getEncoder().encodeToString(new byte[]{9}));
         given(aiServerClient.virtualTryOn(any(), any(), anyString())).willReturn(CompletableFuture.completedFuture(response));
+        given(aiServerClient.virtualTryOn(any(), any(), anyString(), anyString()))
+                .willReturn(CompletableFuture.completedFuture(response));
     }
 
     private VtonResponse tryOn(VtonService service, UUID user, byte[] person, byte[] garment) {
@@ -231,5 +237,119 @@ class VtonServiceTest {
         assertThat(VtonResultCache.engineTag("gemini", "gemini-3-pro-image")).isEqualTo("gemini/gemini-3-pro-image");
         assertThat(VtonResultCache.engineTag("Gemini", " ")).isEqualTo("gemini/gemini-2.5-flash-image");
         assertThat(VtonResultCache.engineTag("", "gemini-3-pro-image")).isEqualTo("idm");
+    }
+
+    // ---- FR-45 outfit fitting ----
+
+    private static Clothes piece(String category, String name) {
+        Clothes clothes = Clothes.builder().category(category).name(name).imageUrl("clothes/x.jpg").build();
+        ReflectionTestUtils.setField(clothes, "id", UUID.randomUUID());
+        return clothes;
+    }
+
+    private void owns(Clothes... pieces) {
+        given(clothesRepository.findByUser_IdAndIdIn(eq(userId), any())).willAnswer(inv -> {
+            java.util.Collection<UUID> ids = inv.getArgument(1);
+            return java.util.Arrays.stream(pieces).filter(c -> ids.contains(c.getId())).toList();
+        });
+    }
+
+    private VtonResponse outfit(VtonService service, byte[] person, List<UUID> ids) {
+        return service.tryOn(userId, new MockMultipartFile("personImage", "p.jpg", "image/jpeg", person),
+                new MockMultipartFile("garmentImage", "board.png", "image/png", GARMENT), "ignored", ids);
+    }
+
+    private static List<UUID> ids(Clothes... pieces) {
+        return java.util.Arrays.stream(pieces).map(Clothes::getId).toList();
+    }
+
+    @Test
+    @DisplayName("코디 3벌: mode=outfit, 서버가 만든 garmentDesc로 한 번 호출하고 주간 횟수를 1 쓴다")
+    void outfitUsesOneWeeklyCount() {
+        Clothes shoes = piece("SHOES", "흰색 스니커즈");
+        Clothes top = piece("TOP", "흰색 셔츠");
+        Clothes bottom = piece("BOTTOM", "검정 슬랙스");
+        owns(shoes, top, bottom);
+        VtonService service = service();
+
+        VtonResponse res = outfit(service, PERSON, ids(shoes, top, bottom));
+
+        assertThat(res.getRemainingThisWeek()).isEqualTo(2);
+        verify(aiServerClient).virtualTryOn(any(), any(),
+                eq("top: 흰색 셔츠; bottom: 검정 슬랙스; shoes: 흰색 스니커즈"), eq(AiServerClient.VTON_MODE_OUTFIT));
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("남의 옷(내 옷장에 없는 id)이 섞이면 404이고 외부 호출이 없다")
+    void outfitWithOthersClothesIsNotFound() {
+        Clothes mine = piece("TOP", "셔츠");
+        owns(mine);
+
+        assertThatThrownBy(() -> outfit(service(), PERSON, List.of(mine.getId(), UUID.randomUUID())))
+                .isInstanceOfSatisfying(CustomException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CLOTHES_NOT_FOUND));
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("같은 종류 2벌, 기타(가방)·미분류, 5벌 이상, 중복 id는 400 VTON_OUTFIT_INVALID")
+    void invalidOutfits() {
+        Clothes top = piece("TOP", "셔츠");
+        Clothes top2 = piece("TOP", "티");
+        Clothes bag = piece("ETC", "가방");
+        Clothes unclassified = piece("UNCLASSIFIED", "?");
+        Clothes outer = piece("OUTER", "코트");
+        Clothes bottom = piece("BOTTOM", "바지");
+        Clothes shoes = piece("SHOES", "신발");
+        owns(top, top2, bag, unclassified, outer, bottom, shoes);
+        VtonService service = service();
+
+        for (List<UUID> request : List.of(ids(top, top2), ids(top, bag), ids(top, unclassified),
+                ids(outer, top, bottom, shoes, top2), List.of(top.getId(), top.getId()))) {
+            assertThatThrownBy(() -> outfit(service, PERSON, request))
+                    .isInstanceOfSatisfying(CustomException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_OUTFIT_INVALID));
+        }
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString(), anyString());
+        assertThat(service.quota(userId).remainingThisWeek()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("4벌(아우터·상의·하의·신발)은 받는다")
+    void fourDifferentPiecesAreAccepted() {
+        Clothes outer = piece("OUTER", "코트");
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        Clothes shoes = piece("SHOES", "신발");
+        owns(outer, top, bottom, shoes);
+
+        outfit(service(), PERSON, ids(outer, top, bottom, shoes));
+
+        verify(aiServerClient).virtualTryOn(any(), any(),
+                eq("outer: 코트; top: 셔츠; bottom: 바지; shoes: 신발"), eq(AiServerClient.VTON_MODE_OUTFIT));
+    }
+
+    @Test
+    @DisplayName("같은 사진+같은 옷 묶음(순서 무관)은 재사용, 옷 묶음이 다르면 같은 보드 그림이라도 다시 만든다")
+    void outfitReuseKeyHasSortedClothesIds() {
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        Clothes shoes = piece("SHOES", "신발");
+        owns(top, bottom, shoes);
+        VtonService service = service();
+
+        VtonResponse first = outfit(service, PERSON, ids(top, bottom));
+        VtonResponse reordered = outfit(service, PERSON, ids(bottom, top));
+        outfit(service, PERSON, ids(top, bottom, shoes));
+        tryOn(service, userId, PERSON, GARMENT);
+
+        assertThat(reordered.getResultImageUrl()).isEqualTo(first.getResultImageUrl());
+        assertThat(reordered.getRemainingThisWeek()).isEqualTo(2);
+        verify(aiServerClient, times(2)).virtualTryOn(any(), any(), anyString(), anyString());
+        verify(aiServerClient, times(1)).virtualTryOn(any(), any(), anyString());
+        String sorted = java.util.stream.Stream.of(top.getId(), bottom.getId()).map(UUID::toString).sorted()
+                .collect(java.util.stream.Collectors.joining(","));
+        verify(ops).set(org.mockito.ArgumentMatchers.endsWith(":outfit:" + sorted), anyString(), any(Duration.class));
     }
 }

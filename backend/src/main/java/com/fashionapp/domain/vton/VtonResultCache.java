@@ -17,7 +17,9 @@ import java.util.UUID;
  * FR-37: reuses a fitting result when the same user sends the same person and garment photos (SHA-256 of the
  * uploaded, already compressed bytes) to the same engine and model. Redis
  * {@code vton:result:{userId}:{sha256(person)}:{sha256(garment)}:{sha256(engine/model)}} → stored image key,
- * deleted after {@code wearon.vton.reuse-ttl} (7 days). The user id is part of the key so results never cross users.
+ * deleted after {@code wearon.vton.reuse-ttl} (7 days). FR-45 outfit fittings append the sorted clothes ids
+ * ({@code ...:outfit:{id,id,...}}) so a different set of pieces on the same board image is not reused; single fittings
+ * keep the original key. The user id is part of the key so results never cross users.
  * Only hashes are kept; the original person photo is still not stored.
  *
  * <p>A Redis failure behaves like a cache miss (lookup) or is ignored (store): reuse only saves cost.
@@ -41,8 +43,13 @@ public class VtonResultCache {
 
     /** Stored image key of an earlier result for exactly these photos, engine and model. */
     public Optional<String> find(UUID userId, byte[] person, byte[] garment) {
+        return find(userId, person, garment, null);
+    }
+
+    /** @param outfitIds sorted clothes ids of an outfit fitting (FR-45), null for a single fitting */
+    public Optional<String> find(UUID userId, byte[] person, byte[] garment, String outfitIds) {
         try {
-            return Optional.ofNullable(redisTemplate.opsForValue().get(key(userId, person, garment)));
+            return Optional.ofNullable(redisTemplate.opsForValue().get(key(userId, person, garment, outfitIds)));
         } catch (RuntimeException e) {
             log.warn("vton result cache unavailable: {}", e.getClass().getSimpleName());
             return Optional.empty();
@@ -50,16 +57,25 @@ public class VtonResultCache {
     }
 
     public void put(UUID userId, byte[] person, byte[] garment, String imageKey) {
+        put(userId, person, garment, null, imageKey);
+    }
+
+    public void put(UUID userId, byte[] person, byte[] garment, String outfitIds, String imageKey) {
         try {
-            redisTemplate.opsForValue().set(key(userId, person, garment), imageKey, ttl);
+            redisTemplate.opsForValue().set(key(userId, person, garment, outfitIds), imageKey, ttl);
         } catch (RuntimeException e) {
             log.warn("vton result cache unavailable: {}", e.getClass().getSimpleName());
         }
     }
 
     String key(UUID userId, byte[] person, byte[] garment) {
-        return "vton:result:" + userId + ":" + sha256(person) + ":" + sha256(garment) + ":"
+        return key(userId, person, garment, null);
+    }
+
+    String key(UUID userId, byte[] person, byte[] garment, String outfitIds) {
+        String base = "vton:result:" + userId + ":" + sha256(person) + ":" + sha256(garment) + ":"
                 + sha256(engineTag.getBytes(StandardCharsets.UTF_8));
+        return outfitIds == null ? base : base + ":outfit:" + outfitIds;
     }
 
     /** Engine plus the model that engine runs. IDM-VTON has a single fixed Space, so only the engine name. */

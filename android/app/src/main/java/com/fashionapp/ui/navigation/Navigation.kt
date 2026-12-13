@@ -37,6 +37,7 @@ import com.fashionapp.ui.mypage.ChangePasswordScreen
 import com.fashionapp.ui.mypage.CommuteSettingsScreen
 import com.fashionapp.ui.mypage.MyPageScreen
 import com.fashionapp.ui.onboarding.OnboardingScreen
+import com.fashionapp.ui.outfittryon.OutfitTryOnScreen
 import com.fashionapp.ui.purchase.PurchaseCheckScreen
 import com.fashionapp.ui.purchase.PurchaseCheckViewModel
 import com.fashionapp.ui.purchase.PurchaseSource
@@ -66,6 +67,8 @@ object Route {
     // Set on the login back stack entry by the password reset screen (notice text)
     const val RESULT_LOGIN_NOTICE = "login_notice"
     const val VTON = "vton/{garmentDesc}"
+    // FR-45 outfit try-on (pieces come through OutfitTryOnHandoff; none = pick from the closet)
+    const val OUTFIT_TRY_ON = "outfit_try_on"
     // Argument name must match ClothesDetailViewModel.ARG_CLOTHES_ID
     const val CLOTHES_DETAIL = "clothes/{clothesId}"
     // Argument name must match PurchaseCheckViewModel.ARG_SOURCE
@@ -197,6 +200,7 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                 }
                 composable(Route.HOME) {
                     HomeScreen(
+                        onTryOnLook = { navController.navigate(Route.OUTFIT_TRY_ON) { launchSingleTop = true } },
                         onGoToCloset = {
                             // 하단 탭 전환과 동일한 방식으로 이동 (BottomNavBar 참고)
                             navController.navigate(Route.CLOSET) {
@@ -249,7 +253,17 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                         }
                     )
                 }
-                composable(Route.FITTING) { FittingScreen() }
+                composable(Route.FITTING) {
+                    FittingScreen(onPickOutfit = { navController.navigate(Route.OUTFIT_TRY_ON) { launchSingleTop = true } })
+                }
+                composable(Route.OUTFIT_TRY_ON) {
+                    OutfitTryOnScreen(onBack = {
+                        // Ignore a second tap while the pop animation runs
+                        if (navController.currentBackStackEntry?.destination?.route == Route.OUTFIT_TRY_ON) {
+                            navController.popBackStack()
+                        }
+                    })
+                }
                 composable(Route.DIAGNOSIS) { DiagnosisScreen() }
                 composable(Route.SHOPPING) {
                     ShoppingScreen(

@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
+import java.util.UUID;
+
 @RestController
 @RequestMapping("/api/vton")
 @RequiredArgsConstructor
@@ -26,9 +29,11 @@ public class VtonController {
             @CurrentUser UserPrincipal userPrincipal,
             @RequestParam("personImage") MultipartFile personImage,
             @RequestParam("garmentImage") MultipartFile garmentImage,
-            @RequestParam(value = "garmentDesc", required = false, defaultValue = "") String garmentDesc) {
+            @RequestParam(value = "garmentDesc", required = false, defaultValue = "") String garmentDesc,
+            // FR-45: repeated form field, 1–4 ids → outfit fitting with an app-made outfit board as garmentImage
+            @RequestParam(value = "clothesIds", required = false) List<UUID> clothesIds) {
         return ResponseEntity.ok(ApiResponse.success(
-                vtonService.tryOn(userPrincipal.getId(), personImage, garmentImage, garmentDesc)
+                vtonService.tryOn(userPrincipal.getId(), personImage, garmentImage, garmentDesc, clothesIds)
         ));
     }
 

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.schemas.vton import VtonResponse
+from app.services.vton_gemini import VTON_MODE_SINGLE, VTON_MODES
 from app.services.vton_service import virtual_try_on
 
 router = APIRouter()
@@ -14,7 +15,10 @@ async def try_on(
     person_image: UploadFile = File(...),
     garment_image: UploadFile = File(...),
     garment_desc: str = Form(""),
-):
+    mode: str = Form(VTON_MODE_SINGLE),
+) -> VtonResponse:
+    if mode not in VTON_MODES:
+        raise HTTPException(status_code=400, detail="mode는 single 또는 outfit이어야 합니다.")
     for image in (person_image, garment_image):
         if image.content_type not in _ALLOWED_TYPES:
             raise HTTPException(status_code=400, detail="지원하지 않는 이미지 형식입니다. (jpeg, png, webp, gif만 허용)")
@@ -26,7 +30,7 @@ async def try_on(
 
     try:
         result_base64 = await virtual_try_on(
-            person_bytes, garment_bytes, garment_desc, person_image.content_type, garment_image.content_type
+            person_bytes, garment_bytes, garment_desc, person_image.content_type, garment_image.content_type, mode
         )
     except Exception as e:
         raise HTTPException(status_code=503, detail=f"가상 피팅 생성에 실패했습니다: {e}")
