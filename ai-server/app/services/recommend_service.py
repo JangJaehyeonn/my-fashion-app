@@ -1,4 +1,5 @@
 import json
+import math
 import re
 
 from app.core.config import settings
@@ -87,6 +88,11 @@ def style_text(profile) -> str:
     return f"{', '.join(labels)} (여러 스타일을 모두 반영해, 한 가지에 치우치지 않고 골고루 섞어서 추천)"
 
 
+def display_temperature(value: float) -> int:
+    """Whole-degree temperature as the app's weather card shows it (half rounds up, like Kotlin roundToInt)."""
+    return math.floor(value + 0.5)
+
+
 def _parse_json(content: str) -> dict:
     content = content.strip()
     content = re.sub(r"```(?:json)?\n?", "", content).strip()
@@ -97,7 +103,7 @@ async def recommend_outfit_by_situation(request: SituationRecommendRequest) -> S
     profile = request.body_profile
 
     prompt = _SITUATION_PROMPT_TEMPLATE.format(
-        temperature=request.weather.temperature,
+        temperature=display_temperature(request.weather.temperature),
         condition=request.weather.condition,
         situation=request.situation,
         height=f"{profile.height}cm" if profile and profile.height else "정보 없음",
@@ -211,7 +217,7 @@ async def recommend_outfit_by_closet(request: ClosetRecommendRequest) -> ClosetR
     )
 
     prompt = _CLOSET_PROMPT_TEMPLATE.format(
-        temperature=request.weather.temperature,
+        temperature=display_temperature(request.weather.temperature),
         condition=request.weather.condition,
         situation=request.situation,
         height=f"{profile.height}cm" if profile and profile.height else "정보 없음",

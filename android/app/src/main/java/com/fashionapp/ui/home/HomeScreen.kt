@@ -461,7 +461,7 @@ private fun CurrentWeatherRow(
             }
             else -> {
                 Text(
-                    "${weather.temperature.toInt()}°",
+                    HomeTexts.temperatureText(weather.temperature),
                     fontSize = 40.sp,
                     fontWeight = FontWeight.Light,
                     letterSpacing = (-1).sp,
