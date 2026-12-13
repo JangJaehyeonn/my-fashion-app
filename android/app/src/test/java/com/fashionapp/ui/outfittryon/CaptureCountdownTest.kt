@@ -87,7 +87,9 @@ class CaptureCountdownTest {
         assertEquals(false, OutfitTryOnCopy.canStart(2, isProcessing = false, remaining = 0))
         assertEquals(false, OutfitTryOnCopy.canStart(2, isProcessing = true, remaining = 2))
         assertEquals("+ 아우터 고르기", OutfitTryOnCopy.slotPick(ClothesCategory.OUTER))
-        assertEquals("다시 만들기 (2회 남음)", OutfitTryOnCopy.retryLabel(2))
+        // issue #152: one short line so the outlined button never wraps
+        assertEquals("다시 만들기 · 2회", OutfitTryOnCopy.retryLabel(2))
+        assertEquals("다시 만들기", OutfitTryOnCopy.retryLabel(null))
         assertEquals("이번 주 입어보기 2 / 3회 남음", OutfitTryOnCopy.weeklyLine(2))
     }
 }

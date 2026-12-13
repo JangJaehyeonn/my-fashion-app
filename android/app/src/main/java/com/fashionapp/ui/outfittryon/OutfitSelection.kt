@@ -28,6 +28,15 @@ data class OutfitSelection(val pieces: Map<ClothesCategory, Clothes> = emptyMap(
 
     fun without(category: ClothesCategory): OutfitSelection = copy(pieces = pieces - category)
 
+    /**
+     * The same pieces as they are in [closet] now (e.g. a photo replaced by FR-44 '사진 다듬기' has a new imageUrl).
+     * Pieces not in the list are kept as they are.
+     */
+    fun refreshedFrom(closet: List<Clothes>): OutfitSelection {
+        val byId = closet.associateBy { it.id }
+        return copy(pieces = pieces.mapValues { (_, item) -> byId[item.id]?.takeIf { it.category == item.category } ?: item })
+    }
+
     /** FR-40 collage pieces of the outfit board and the result chips. */
     fun collagePieces(): List<CollagePiece> = ordered.map { item ->
         CollagePiece(key = item.id, category = item.category, name = item.displayName(), image = item.imageUrl)

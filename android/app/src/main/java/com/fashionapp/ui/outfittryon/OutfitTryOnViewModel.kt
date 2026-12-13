@@ -28,6 +28,9 @@ import javax.inject.Inject
 /** Which part of the flow is on screen. Generation in progress shows the loading view over [PICK] or [RESULT]. */
 enum class OutfitTryOnStep { PICK, CAMERA, RESULT }
 
+/** One-shot system screen the try-on screen opens after the photo source sheet has closed. */
+enum class PhotoLaunch { CAMERA_PERMISSION, GALLERY }
+
 /** The multipart pieces of one outfit fitting: the person photo and the outfit board PNG. */
 class OutfitParts(val person: MultipartBody.Part, val boardPng: ByteArray)
 
@@ -42,6 +45,8 @@ data class OutfitTryOnState(
     val pickingSlot: ClothesCategory? = null,
     /** "카메라로 찍기" / "갤러리에서 고르기" sheet. */
     val showPhotoSource: Boolean = false,
+    /** Permission request or photo picker waiting to be launched by the screen; cleared by [OutfitTryOnViewModel.onLaunchHandled]. */
+    val pendingLaunch: PhotoLaunch? = null,
     val remainingThisWeek: Int? = null,
     val hasConsent: Boolean? = null,
     val showConsent: Boolean = false,
@@ -101,7 +106,10 @@ class OutfitTryOnViewModel @Inject constructor(
     fun loadCloset() {
         viewModelScope.launch {
             clothesRepository.getMyClothes()
-                .onSuccess { list -> _state.update { it.copy(closet = list, closetFailed = false) } }
+                .onSuccess { list ->
+                    // Pieces handed over from a look may carry an old photo (FR-44 '사진 다듬기'): use the closet's current one
+                    _state.update { it.copy(closet = list, closetFailed = false, selection = it.selection.refreshedFrom(list)) }
+                }
                 .onFailure { _state.update { it.copy(closetFailed = true) } }
         }
     }
@@ -138,17 +146,38 @@ class OutfitTryOnViewModel @Inject constructor(
 
     fun dismissPhotoSource() = _state.update { it.copy(showPhotoSource = false) }
 
-    /** "카메라로 찍기" (default): the guided camera. */
-    fun chooseCamera() {
-        if (_state.value.step != OutfitTryOnStep.CAMERA) cameraReturn = _state.value.step
-        _state.update { it.copy(showPhotoSource = false, step = OutfitTryOnStep.CAMERA) }
+    /**
+     * "카메라로 찍기" (default): with the permission the guided camera opens; without it the sheet closes first and
+     * the screen asks for the permission ([PhotoLaunch.CAMERA_PERMISSION]), whose answer comes to [onCameraPermissionResult].
+     */
+    fun onCameraChosen(permissionGranted: Boolean) {
+        if (permissionGranted) {
+            openCamera()
+        } else {
+            _state.update { it.copy(showPhotoSource = false, pendingLaunch = PhotoLaunch.CAMERA_PERMISSION) }
+        }
     }
 
-    /** "갤러리에서 고르기": the screen opens the photo picker. */
-    fun chooseGallery() = _state.update { it.copy(showPhotoSource = false) }
+    /** The system permission dialog answered: allowed opens the camera, denied explains and goes to the gallery. */
+    fun onCameraPermissionResult(granted: Boolean) {
+        if (granted) openCamera() else onCameraDenied()
+    }
 
-    /** No camera permission: explain, then the screen falls back to the gallery. */
-    fun onCameraDenied() = _state.update { it.copy(step = backStep(it), message = OutfitTryOnCopy.MSG_CAMERA_DENIED) }
+    /** "갤러리에서 고르기": the screen opens the photo picker once the sheet has closed. */
+    fun chooseGallery() = _state.update { it.copy(showPhotoSource = false, pendingLaunch = PhotoLaunch.GALLERY) }
+
+    /** No camera permission (or the camera cannot start): explain, then the screen falls back to the gallery. */
+    fun onCameraDenied() = _state.update {
+        it.copy(step = backStep(it), message = OutfitTryOnCopy.MSG_CAMERA_DENIED, pendingLaunch = PhotoLaunch.GALLERY)
+    }
+
+    /** The screen launched [OutfitTryOnState.pendingLaunch]. */
+    fun onLaunchHandled() = _state.update { it.copy(pendingLaunch = null) }
+
+    private fun openCamera() {
+        if (_state.value.step != OutfitTryOnStep.CAMERA) cameraReturn = _state.value.step
+        _state.update { it.copy(showPhotoSource = false, pendingLaunch = null, step = OutfitTryOnStep.CAMERA) }
+    }
 
     fun closeCamera() = _state.update { it.copy(step = backStep(it)) }
 

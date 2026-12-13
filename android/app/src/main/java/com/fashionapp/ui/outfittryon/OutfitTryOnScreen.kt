@@ -13,6 +13,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -58,6 +60,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,26 +114,20 @@ fun OutfitTryOnScreen(
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         uri?.let { viewModel.onPersonPhoto(context, it) }
     }
-    fun openGallery() = galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            viewModel.chooseCamera()
-        } else {
-            // ui-spec: without the camera permission, explain and go to the gallery
-            viewModel.onCameraDenied()
-            openGallery()
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+        viewModel::onCameraPermissionResult
+    )
+    // The permission dialog and the photo picker open here, after the photo source sheet has left the screen,
+    // not from inside the sheet's click (FR-45 bug: '카메라로 찍기' did nothing on a real device)
+    LaunchedEffect(state.pendingLaunch) {
+        when (state.pendingLaunch) {
+            PhotoLaunch.CAMERA_PERMISSION -> permissionLauncher.launch(Manifest.permission.CAMERA)
+            PhotoLaunch.GALLERY ->
+                galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            null -> return@LaunchedEffect
         }
-    }
-    fun openCamera() {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            viewModel.chooseCamera()
-        } else {
-            viewModel.dismissPhotoSource()
-            permissionLauncher.launch(Manifest.permission.CAMERA)
-        }
+        viewModel.onLaunchHandled()
     }
 
     if (state.showConsent) {
@@ -140,11 +139,12 @@ fun OutfitTryOnScreen(
     }
     if (state.showPhotoSource) {
         PhotoSourceSheet(
-            onCamera = ::openCamera,
-            onGallery = {
-                viewModel.chooseGallery()
-                openGallery()
+            onCamera = {
+                viewModel.onCameraChosen(
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                )
             },
+            onGallery = viewModel::chooseGallery,
             onDismiss = viewModel::dismissPhotoSource
         )
     }
@@ -166,10 +166,7 @@ fun OutfitTryOnScreen(
             pieces = state.selection.collagePieces(),
             onCaptured = { uri -> viewModel.onPersonPhoto(context, uri) },
             onClose = viewModel::closeCamera,
-            onUnavailable = {
-                viewModel.onCameraDenied()
-                openGallery()
-            }
+            onUnavailable = viewModel::onCameraDenied
         )
         return
     }
@@ -431,20 +428,70 @@ private fun ResultView(state: OutfitTryOnState, onRetry: () -> Unit, onShare: ()
         Spacer(Modifier.height(12.dp))
         Text(OutfitTryOnCopy.RESULT_NOTICE, fontSize = 12.sp, lineHeight = 18.sp, color = WearonColors.SubText)
         Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ResultButtons(
+            retryLabel = OutfitTryOnCopy.retryLabel(state.remainingThisWeek),
+            retryEnabled = state.remainingThisWeek != 0,
+            onRetry = onRetry,
+            onShare = onShare
+        )
+    }
+}
+
+/**
+ * "다시 만들기 · N회" and "공유 카드로" side by side; when a label does not fit its half on one line (large font
+ * settings, narrow screens) the buttons stack instead of shrinking or cutting the text.
+ */
+@Composable
+private fun ResultButtons(retryLabel: String, retryEnabled: Boolean, onRetry: () -> Unit, onShare: () -> Unit) {
+    val labelStyle = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val sideBySide = with(density) {
+            val widest = listOf(retryLabel, OutfitTryOnCopy.RESULT_SHARE)
+                .maxOf { measurer.measure(it, labelStyle, maxLines = 1).size.width }
+            ResultButtonLayout.fitsSideBySide(
+                labelWidthPx = widest,
+                rowWidthPx = constraints.maxWidth,
+                gapPx = RESULT_BUTTON_GAP.roundToPx(),
+                paddingPx = (RESULT_BUTTON_PADDING * 2).roundToPx()
+            )
+        }
+        val retry: @Composable (Modifier) -> Unit = { modifier ->
             OutlinedButton(
                 onClick = onRetry,
-                enabled = state.remainingThisWeek != 0,
-                modifier = Modifier.weight(1f).height(52.dp),
+                enabled = retryEnabled,
+                modifier = modifier.heightIn(min = 52.dp),
                 shape = WearonShapes.Card,
                 border = BorderStroke(1.dp, WearonColors.Ink),
+                contentPadding = PaddingValues(horizontal = RESULT_BUTTON_PADDING, vertical = 8.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = WearonColors.Ink)
             ) {
-                Text(OutfitTryOnCopy.retryLabel(state.remainingThisWeek), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(retryLabel, style = labelStyle, maxLines = 1, softWrap = false)
             }
-            GradientButton(onClick = onShare, modifier = Modifier.weight(1f).height(52.dp)) {
-                Text(OutfitTryOnCopy.RESULT_SHARE, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        val share: @Composable (Modifier) -> Unit = { modifier ->
+            GradientButton(
+                onClick = onShare,
+                modifier = modifier.heightIn(min = 52.dp),
+                contentPadding = PaddingValues(horizontal = RESULT_BUTTON_PADDING, vertical = 8.dp)
+            ) {
+                Text(OutfitTryOnCopy.RESULT_SHARE, style = labelStyle, maxLines = 1, softWrap = false)
+            }
+        }
+        if (sideBySide) {
+            Row(horizontalArrangement = Arrangement.spacedBy(RESULT_BUTTON_GAP)) {
+                retry(Modifier.weight(1f))
+                share(Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(RESULT_BUTTON_GAP)) {
+                retry(Modifier.fillMaxWidth())
+                share(Modifier.fillMaxWidth())
             }
         }
     }
 }
+
+private val RESULT_BUTTON_GAP = 10.dp
+private val RESULT_BUTTON_PADDING = 16.dp
