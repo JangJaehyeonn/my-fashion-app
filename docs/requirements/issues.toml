@@ -737,3 +737,21 @@ acceptance = [
   "마이 탭 '한 번에 다듬기'가 샘플을 건너뛰고 진행 수와 결과 수(다듬음·원본 유지)를 보여준다 (ViewModel 단위 테스트)",
   "다듬은 옷이 코디 그림(FR-40)에서 흰 카드 없이 투명 배경으로 놓인다",
 ]
+
+[[requirement]]
+id = "FR-45"
+title = "코디 통째로 입어보기: 여러 벌 가상 피팅 + 카메라 촬영 가이드"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "가상 피팅을 한 벌이 아니라 코디 단위(아우터·상의·하의·신발 최대 4벌)로 한다. 화면은 docs/design/ui-spec.md '코디 통째로 입어보기 (FR-45)'. Gemini 2.5 Flash Image는 입력 이미지 3장 이하가 권장이라, 앱이 고른 옷을 FR-40 배치의 코디 그림 한 장(흰 바탕 PNG)으로 합쳐 내 사진과 함께 2장만 보낸다. (1) 백엔드: 기존 POST /api/vton에 선택 폼 필드 clothesIds(1~4개)를 더한다. 있으면 코디 모드: 모두 내 옷(아니면 404), 종류는 OUTER·TOP·BOTTOM·SHOES 중 서로 다르고 4개 이하(아니면 400 VTON_OUTFIT_INVALID). 옷 이름·종류로 garmentDesc를 서버가 만들어 AI 서버에 mode=outfit과 함께 보낸다. 재사용 키에 정렬한 clothesIds를 넣는다. 성공 1번 = 주간 1회(FR-37). (2) AI 서버: /ai/vton에 mode(single|outfit, 기본 single) 폼 필드. outfit이면 두 번째 이미지가 여러 옷을 펼친 코디 보드임을 알려 모든 옷을 입히고 얼굴·체형·배경은 유지하라는 프롬프트를 쓴다(테스트는 목, 실제 Gemini 호출 금지). (3) 앱: 코디 탭 '이 코디 입어보기', 옷장에서 고르기 화면, 코디 그림 비트맵 생성, 카메라 촬영 모드(CameraX + ML Kit 자세 인식으로 전신·정면·밝기 판단, 3초 자동 촬영), 결과 화면과 공유 카드 연결. 새 의존성(ML Kit Pose Detection, CameraX)은 ADR로 남긴다. 실시간으로 옷을 몸에 입혀 보여주는 미리보기는 이 요구사항에 넣지 않는다."
+depends = ["FR-37", "FR-40", "FR-44"]
+acceptance = [
+  "clothesIds 3개로 POST /api/vton이 200이고 주간 남은 횟수가 1 줄어든다 (인수 테스트 phase4/test_fr45.py)",
+  "남의 옷이 섞이면 404, 같은 종류 2벌이나 가방처럼 못 입히는 종류가 섞이면 400 VTON_OUTFIT_INVALID (인수 테스트)",
+  "AI 서버가 mode=outfit일 때 코디 보드용 프롬프트를 쓰고 single은 기존과 같다 (AI 서버 단위 테스트, 목)",
+  "전신·정면·밝기 판단 함수가 랜드마크·밝기 입력에 대해 규칙대로 결과와 안내 문구를 낸다 (앱 단위 테스트)",
+  "코디 탭 '이 코디 입어보기' → 사진 → 결과까지 이어지고 남은 횟수가 갱신된다 (ViewModel 단위 테스트)",
+  "카메라 모드에서 세 조건이 맞으면 3초 뒤 자동으로 찍힌다 (사람 확인)",
+]
