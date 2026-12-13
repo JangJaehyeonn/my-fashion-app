@@ -40,6 +40,9 @@ object HomeTexts {
         )
     }
 
+    /** Weather card temperature: 6.91 -> "7°". Same half-up rounding as the AI server's recommendation reason. */
+    fun temperatureText(temperature: Double): String = "${temperature.roundToInt()}°"
+
     /** "08:00" -> "8시", "07:30" -> "7시 30분". Unreadable values are shown as they are. */
     fun timeLabel(time: String): String {
         val parts = time.split(":")
