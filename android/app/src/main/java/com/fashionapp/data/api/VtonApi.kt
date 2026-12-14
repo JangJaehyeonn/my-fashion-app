@@ -28,7 +28,16 @@ interface VtonApi {
         @Part clothesIds: List<MultipartBody.Part>
     ): ApiResponse<VtonResult>
 
-    // FR-37: '이번 주 남은 피팅 N회'
+    /** FR-47: outfit fitting on the user's avatar — no person photo, [useAvatar] is "true". */
+    @Multipart
+    @POST("vton")
+    suspend fun tryOnAvatar(
+        @Part garmentImage: MultipartBody.Part,
+        @Part clothesIds: List<MultipartBody.Part>,
+        @Part("useAvatar") useAvatar: RequestBody
+    ): ApiResponse<VtonResult>
+
+    // FR-37: '이번 주 남은 피팅 N회' (FR-47: and the avatar count)
     @GET("vton/quota")
     suspend fun quota(): ApiResponse<VtonQuota>
 }

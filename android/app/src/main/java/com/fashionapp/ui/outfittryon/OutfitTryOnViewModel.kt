@@ -12,6 +12,7 @@ import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.Situation
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.AuthRepository
+import com.fashionapp.data.repository.AvatarRepository
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OutfitTryOnHandoff
 import com.fashionapp.data.repository.VtonRepository
@@ -34,6 +35,22 @@ enum class PhotoLaunch { CAMERA_PERMISSION, GALLERY }
 /** The multipart pieces of one outfit fitting: the person photo and the outfit board PNG. */
 class OutfitParts(val person: MultipartBody.Part, val boardPng: ByteArray)
 
+/** FR-47: who wears the outfit — the user's avatar (default when there is one) or the user's own photo. */
+enum class TryOnMode { AVATAR, PHOTO }
+
+/** A fitting waiting to be sent (after consent, or resent after re-consent). */
+private sealed interface PendingFitting {
+    val mode: TryOnMode
+
+    class Photo(val buildParts: suspend () -> OutfitParts) : PendingFitting {
+        override val mode = TryOnMode.PHOTO
+    }
+
+    class Avatar(val buildBoard: suspend () -> ByteArray) : PendingFitting {
+        override val mode = TryOnMode.AVATAR
+    }
+}
+
 data class OutfitTryOnState(
     val step: OutfitTryOnStep = OutfitTryOnStep.PICK,
     val selection: OutfitSelection = OutfitSelection(),
@@ -55,9 +72,32 @@ data class OutfitTryOnState(
     val result: VtonResult? = null,
     /** The pieces that were sent with [result] ("입힌 옷" chips, share card). */
     val resultPieces: List<CollagePiece> = emptyList(),
-    val message: String? = null
+    val message: String? = null,
+    /** FR-47: whether the user has a chosen avatar (null = not known yet). */
+    val hasAvatar: Boolean? = null,
+    val avatarRemainingThisWeek: Int? = null,
+    /** "누구에게 입혀 볼까요?" sheet (no avatar yet). */
+    val showAvatarChoice: Boolean = false,
+    /** The screen should draw the outfit board and call [OutfitTryOnViewModel.tryOnWithAvatar]. */
+    val avatarRequested: Boolean = false,
+    /** How [result] was made. */
+    val resultMode: TryOnMode? = null
 ) {
-    val canStart: Boolean get() = OutfitTryOnCopy.canStart(selection.count, isProcessing, remainingThisWeek)
+    /** With an avatar, trying on goes to the avatar; otherwise to the user's photo. */
+    val activeMode: TryOnMode get() = if (hasAvatar == true) TryOnMode.AVATAR else TryOnMode.PHOTO
+
+    /** Fittings left this week for [mode] (each mode has its own count). */
+    fun remainingFor(mode: TryOnMode): Int? =
+        if (mode == TryOnMode.AVATAR) avatarRemainingThisWeek else remainingThisWeek
+
+    val canStart: Boolean get() = OutfitTryOnCopy.canStart(selection.count, isProcessing, remainingFor(activeMode))
+
+    /** The weekly line under the start button, for the mode the button uses. */
+    val weeklyLine: String?
+        get() = when (activeMode) {
+            TryOnMode.AVATAR -> avatarRemainingThisWeek?.let(OutfitTryOnCopy::avatarWeeklyLine)
+            TryOnMode.PHOTO -> remainingThisWeek?.let(FittingCopy::remainingLabel)
+        }
 
     /** Closet pieces that can go into [slot] (classified pieces of that kind). */
     fun choices(slot: ClothesCategory): List<Clothes> =
@@ -68,6 +108,8 @@ data class OutfitTryOnState(
  * FR-45 '코디 통째로 입어보기': pick up to four pieces (one per kind), take a guided full-body photo or pick one,
  * then send the photo with the app-drawn outfit board. Consent (FR-04), the weekly limit and reuse (FR-37) are the
  * same as the single-piece fitting; the server decides and the app follows its answer.
+ * FR-47: with an avatar (FR-46) the board is fitted on the avatar without a photo step; the own photo stays as a
+ * choice. Each mode has its own weekly count.
  */
 @HiltViewModel
 class OutfitTryOnViewModel @Inject constructor(
@@ -75,24 +117,31 @@ class OutfitTryOnViewModel @Inject constructor(
     private val clothesRepository: ClothesRepository,
     private val authRepository: AuthRepository,
     private val handoff: OutfitTryOnHandoff,
-    private val uploadParts: VtonUploadParts
+    private val uploadParts: VtonUploadParts,
+    private val avatarRepository: AvatarRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(OutfitTryOnState())
     val state = _state.asStateFlow()
 
-    // The photo waiting for consent (or for a retry after re-consent)
-    private var pendingParts: (suspend () -> OutfitParts)? = null
+    // The fitting waiting for consent (or for a retry after re-consent)
+    private var pendingFitting: PendingFitting? = null
     private var started = false
     // Where closing the camera goes back to (picking or the previous result)
     private var cameraReturn = OutfitTryOnStep.PICK
+    // "아바타 만들기" was chosen: try on as soon as the new avatar is back
+    private var awaitingAvatar = false
 
-    /** Screen opened: takes the handed-over look (if any) and loads the closet, quota and consent. */
+    /**
+     * Screen opened: takes the handed-over look (if any) and loads the closet, quota, consent and avatar.
+     * FR-47: a handed-over look ('이 코디 입어보기') goes straight to the avatar, or to the choice without one.
+     */
     fun start() {
         if (started) return
         started = true
-        handoff.take()?.let { look ->
-            _state.update { it.copy(selection = OutfitSelection.of(look.pieces), situation = look.situation) }
+        val look = handoff.take()
+        look?.let { start ->
+            _state.update { it.copy(selection = OutfitSelection.of(start.pieces), situation = start.situation) }
         }
         loadCloset()
         refreshQuota()
@@ -100,7 +149,13 @@ class OutfitTryOnViewModel @Inject constructor(
             authRepository.getMyProfile().onSuccess { profile ->
                 _state.update { it.copy(hasConsent = profile.vtonConsentAt != null) }
             }
+            loadAvatar()
+            if (look != null) requestTryOn()
         }
+    }
+
+    private suspend fun loadAvatar() {
+        avatarRepository.get().onSuccess { avatar -> _state.update { it.copy(hasAvatar = avatar != null) } }
     }
 
     fun loadCloset() {
@@ -116,10 +171,61 @@ class OutfitTryOnViewModel @Inject constructor(
 
     fun refreshQuota() {
         viewModelScope.launch {
-            vtonRepository.remainingThisWeek().onSuccess { remaining ->
-                _state.update { it.copy(remainingThisWeek = remaining) }
+            vtonRepository.quota().onSuccess { quota ->
+                _state.update {
+                    it.copy(
+                        remainingThisWeek = quota.remainingThisWeek,
+                        avatarRemainingThisWeek = quota.avatarRemainingThisWeek
+                    )
+                }
             }
         }
+    }
+
+    // ---- FR-47 avatar ----
+
+    /**
+     * "{N}벌 입어보기" (and '이 코디 입어보기'): with an avatar the screen draws the board and fits it on the avatar
+     * without a photo step; without one the "누구에게 입혀 볼까요?" sheet opens.
+     */
+    fun requestTryOn() {
+        val current = _state.value
+        when {
+            current.selection.isEmpty || current.isProcessing -> Unit
+            current.hasAvatar != true -> _state.update { it.copy(showAvatarChoice = true) }
+            current.avatarRemainingThisWeek == 0 -> _state.update { it.copy(message = FittingCopy.MSG_WEEKLY_LIMIT) }
+            else -> _state.update { it.copy(avatarRequested = true, showAvatarChoice = false) }
+        }
+    }
+
+    fun dismissAvatarChoice() = _state.update { it.copy(showAvatarChoice = false) }
+
+    /** "아바타 만들기": the screen opens the FR-46 builder; [onAvatarCreated] continues when it comes back. */
+    fun chooseMakeAvatar() {
+        awaitingAvatar = true
+        _state.update { it.copy(showAvatarChoice = false) }
+    }
+
+    /** The builder finished: reload the avatar and, if it was made from here, try on right away. */
+    fun onAvatarCreated() {
+        val resume = awaitingAvatar
+        awaitingAvatar = false
+        viewModelScope.launch {
+            loadAvatar()
+            refreshQuota()
+            if (resume && _state.value.hasAvatar == true) requestTryOn()
+        }
+    }
+
+    /** Draws the outfit board for [OutfitTryOnState.avatarRequested] and sends it for the avatar. */
+    fun tryOnWithAvatar(context: Context) {
+        val pieces = _state.value.selection.collagePieces()
+        tryOnWithAvatar { OutfitBoardRenderer.renderPng(context, pieces) }
+    }
+
+    internal fun tryOnWithAvatar(buildBoard: suspend () -> ByteArray) {
+        _state.update { it.copy(avatarRequested = false) }
+        dispatch(PendingFitting.Avatar(buildBoard))
     }
 
     // ---- picking ----
@@ -134,14 +240,20 @@ class OutfitTryOnViewModel @Inject constructor(
 
     // ---- photo ----
 
-    /** "{N}벌 입어보기" or "다시 만들기": asks where the person photo comes from. */
+    /** "내 사진으로" / "내 사진으로 입어보기" or the photo "다시 만들기": asks where the person photo comes from. */
     fun requestPhoto() {
+        _state.update { it.copy(showAvatarChoice = false) }
         val current = _state.value
         when {
             current.selection.isEmpty || current.isProcessing -> Unit
             current.remainingThisWeek == 0 -> _state.update { it.copy(message = FittingCopy.MSG_WEEKLY_LIMIT) }
             else -> _state.update { it.copy(showPhotoSource = true) }
         }
+    }
+
+    /** "다시 만들기" on the result: the same way the result was made. */
+    fun retry() {
+        if (_state.value.resultMode == TryOnMode.AVATAR) requestTryOn() else requestPhoto()
     }
 
     fun dismissPhotoSource() = _state.update { it.copy(showPhotoSource = false) }
@@ -196,12 +308,17 @@ class OutfitTryOnViewModel @Inject constructor(
     }
 
     internal fun onPersonPhoto(buildParts: suspend () -> OutfitParts) {
-        pendingParts = buildParts
         _state.update { it.copy(step = backStep(it)) }
+        dispatch(PendingFitting.Photo(buildParts))
+    }
+
+    /** Sends [fitting] now, or keeps it until consent (FR-37 consent is needed for avatar fittings too). */
+    private fun dispatch(fitting: PendingFitting) {
+        pendingFitting = fitting
         val current = _state.value
         when {
-            current.remainingThisWeek == 0 -> _state.update { it.copy(message = FittingCopy.MSG_WEEKLY_LIMIT) }
-            current.hasConsent == true -> submit(buildParts)
+            current.remainingFor(fitting.mode) == 0 -> _state.update { it.copy(message = FittingCopy.MSG_WEEKLY_LIMIT) }
+            current.hasConsent == true -> submit(fitting)
             else -> _state.update { it.copy(showConsent = true) }
         }
     }
@@ -216,7 +333,7 @@ class OutfitTryOnViewModel @Inject constructor(
             authRepository.grantVtonConsent()
                 .onSuccess {
                     _state.update { it.copy(hasConsent = true, showConsent = false) }
-                    pendingParts?.let(::submit)
+                    pendingFitting?.let(::submit)
                 }
                 .onFailure { _state.update { it.copy(message = OutfitTryOnCopy.MSG_CONSENT_FAILED) } }
             _state.update { it.copy(isSavingConsent = false) }
@@ -225,37 +342,52 @@ class OutfitTryOnViewModel @Inject constructor(
 
     // ---- request ----
 
-    private fun submit(buildParts: suspend () -> OutfitParts) {
+    private fun submit(fitting: PendingFitting) {
         val selection = _state.value.selection
         if (selection.isEmpty) return
         viewModelScope.launch {
             _state.update { it.copy(isProcessing = true) }
-            runCatching {
-                val parts = buildParts()
-                vtonRepository.tryOnOutfit(parts.person, parts.boardPng, selection.ids).getOrThrow()
-            }.onSuccess { result ->
-                pendingParts = null
-                _state.update {
-                    it.copy(
-                        step = OutfitTryOnStep.RESULT,
-                        result = result,
-                        resultPieces = selection.collagePieces(),
-                        remainingThisWeek = result.remainingThisWeek ?: it.remainingThisWeek
-                    )
+            runCatching { send(fitting, selection.ids) }
+                .onSuccess { result ->
+                    pendingFitting = null
+                    _state.update {
+                        it.withRemaining(fitting.mode, result.remainingThisWeek ?: it.remainingFor(fitting.mode)).copy(
+                            step = OutfitTryOnStep.RESULT,
+                            result = result,
+                            resultPieces = selection.collagePieces(),
+                            resultMode = fitting.mode
+                        )
+                    }
                 }
-            }.onFailure(::onFailure)
+                .onFailure { onFailure(it, fitting.mode) }
             _state.update { it.copy(isProcessing = false) }
         }
     }
 
-    private fun onFailure(e: Throwable) {
-        when (e.httpStatus) {
+    private suspend fun send(fitting: PendingFitting, ids: List<String>): VtonResult = when (fitting) {
+        is PendingFitting.Photo -> {
+            val parts = fitting.buildParts()
+            vtonRepository.tryOnOutfit(parts.person, parts.boardPng, ids).getOrThrow()
+        }
+        is PendingFitting.Avatar -> vtonRepository.tryOnAvatarOutfit(fitting.buildBoard(), ids).getOrThrow()
+    }
+
+    private fun onFailure(e: Throwable, mode: TryOnMode) {
+        val status = e.httpStatus
+        when {
             // consent revoked elsewhere or only an old-version consent (FR-37): ask again, then resend
-            HTTP_FORBIDDEN -> _state.update { it.copy(hasConsent = false, showConsent = true) }
-            HTTP_TOO_MANY -> _state.update { it.copy(remainingThisWeek = 0, message = FittingCopy.MSG_WEEKLY_LIMIT) }
+            status == HTTP_FORBIDDEN -> _state.update { it.copy(hasConsent = false, showConsent = true) }
+            status == HTTP_TOO_MANY ->
+                _state.update { it.withRemaining(mode, 0).copy(message = FittingCopy.MSG_WEEKLY_LIMIT) }
+            // the avatar was removed elsewhere (404 AVATAR_NOT_FOUND): offer making one or the own photo
+            status == HTTP_NOT_FOUND && mode == TryOnMode.AVATAR ->
+                _state.update { it.copy(hasAvatar = false, showAvatarChoice = true) }
             else -> _state.update { it.copy(message = e.serverMessage() ?: OutfitTryOnCopy.MSG_FAILED) }
         }
     }
+
+    private fun OutfitTryOnState.withRemaining(mode: TryOnMode, remaining: Int?): OutfitTryOnState =
+        if (mode == TryOnMode.AVATAR) copy(avatarRemainingThisWeek = remaining) else copy(remainingThisWeek = remaining)
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
@@ -264,6 +396,7 @@ class OutfitTryOnViewModel @Inject constructor(
 
     private companion object {
         const val HTTP_FORBIDDEN = 403
+        const val HTTP_NOT_FOUND = 404
         const val HTTP_TOO_MANY = 429
     }
 }

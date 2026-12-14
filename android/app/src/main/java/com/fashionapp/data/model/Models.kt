@@ -186,7 +186,9 @@ data class VtonResult(
 
 // FR-37: GET /api/vton/quota
 data class VtonQuota(
-    val remainingThisWeek: Int? = null
+    val remainingThisWeek: Int? = null,
+    // FR-47: avatar fittings left this week, counted apart from own-photo fittings
+    val avatarRemainingThisWeek: Int? = null
 )
 
 // Closet (옷장)

@@ -102,7 +102,7 @@ fun HomeScreen(
     onTryOnLook: () -> Unit = {}
 ) {
     val shareState by shareViewModel.state.collectAsState()
-    val tryOnRemaining by tryOnViewModel.remainingThisWeek.collectAsState()
+    val tryOnLine by tryOnViewModel.weeklyLineText.collectAsState()
     val weekCard by wearViewModel.weekCard.collectAsState()
     val weekFailed by wearViewModel.weekFailed.collectAsState()
     val wearMessage by wearViewModel.message.collectAsState()
@@ -253,7 +253,7 @@ fun HomeScreen(
                     wearViewModel = wearViewModel,
                     onRegister = onRegister,
                     onShareLook = shareViewModel::openSituation,
-                    tryOnLine = tryOnRemaining?.let(OutfitTryOnCopy::weeklyLine),
+                    tryOnLine = tryOnLine,
                     onTryOnLook = { look, situation ->
                         tryOnViewModel.open(look.items, situation)
                         onTryOnLook()

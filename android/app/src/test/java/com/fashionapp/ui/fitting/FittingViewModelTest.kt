@@ -219,7 +219,21 @@ internal class FakeVtonApi : VtonApi {
         return ApiResponse(true, result, null)
     }
 
-    override suspend fun quota(): ApiResponse<VtonQuota> = ApiResponse(true, VtonQuota(quota), null)
+    // FR-47 avatar fitting: the board part, the clothesIds parts and the useAvatar part of each call
+    var avatarQuota: Int? = null
+    val avatarCalls = mutableListOf<Triple<MultipartBody.Part, List<MultipartBody.Part>, RequestBody>>()
+
+    override suspend fun tryOnAvatar(
+        garmentImage: MultipartBody.Part,
+        clothesIds: List<MultipartBody.Part>,
+        useAvatar: RequestBody
+    ): ApiResponse<VtonResult> {
+        avatarCalls += Triple(garmentImage, clothesIds, useAvatar)
+        error?.let { throw it }
+        return ApiResponse(true, result, null)
+    }
+
+    override suspend fun quota(): ApiResponse<VtonQuota> = ApiResponse(true, VtonQuota(quota, avatarQuota), null)
 }
 
 /** Profile with a configurable vtonConsentAt; granting sets it. */

@@ -63,6 +63,8 @@ object Route {
     // FR-46 my avatar (shows the builder when there is none) and the 3-step builder
     const val AVATAR = "avatar"
     const val AVATAR_BUILDER = "avatar_builder"
+    // FR-47: the builder opened from outfit try-on; finishing goes back there instead of 'my avatar'
+    const val AVATAR_BUILDER_FOR_TRY_ON = "avatar_builder_try_on"
     const val AGE_GATE = "age_gate"
     const val ONBOARDING = "onboarding"
     // FR-38 account recovery and email registration
@@ -81,6 +83,9 @@ object Route {
 
     // Set on the closet back stack entry when the detail screen saved or reclassified a clothes
     const val RESULT_CLOTHES_CHANGED = "clothes_changed"
+
+    // Set on the outfit try-on back stack entry when the avatar builder opened from there finished (FR-47)
+    const val RESULT_AVATAR_CREATED = "avatar_created"
 
     fun clothesDetail(id: String) = "clothes/${Uri.encode(id)}"
 
@@ -261,13 +266,32 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                 composable(Route.FITTING) {
                     FittingScreen(onPickOutfit = { navController.navigate(Route.OUTFIT_TRY_ON) { launchSingleTop = true } })
                 }
-                composable(Route.OUTFIT_TRY_ON) {
-                    OutfitTryOnScreen(onBack = {
-                        // Ignore a second tap while the pop animation runs
-                        if (navController.currentBackStackEntry?.destination?.route == Route.OUTFIT_TRY_ON) {
+                composable(Route.OUTFIT_TRY_ON) { entry ->
+                    val avatarCreated by entry.savedStateHandle
+                        .getStateFlow(Route.RESULT_AVATAR_CREATED, false)
+                        .collectAsState()
+                    OutfitTryOnScreen(
+                        onBack = {
+                            // Ignore a second tap while the pop animation runs
+                            if (navController.currentBackStackEntry?.destination?.route == Route.OUTFIT_TRY_ON) {
+                                navController.popBackStack()
+                            }
+                        },
+                        // FR-47 '아바타 만들기': the builder comes back here and the fitting starts right away
+                        onMakeAvatar = { navController.navigate(Route.AVATAR_BUILDER_FOR_TRY_ON) },
+                        avatarCreated = avatarCreated,
+                        onAvatarCreatedHandled = { entry.savedStateHandle[Route.RESULT_AVATAR_CREATED] = false }
+                    )
+                }
+                composable(Route.AVATAR_BUILDER_FOR_TRY_ON) {
+                    AvatarBuilderScreen(
+                        onBack = { navController.popBackStack() },
+                        onDone = {
+                            navController.previousBackStackEntry?.savedStateHandle
+                                ?.set(Route.RESULT_AVATAR_CREATED, true)
                             navController.popBackStack()
                         }
-                    })
+                    )
                 }
                 composable(Route.DIAGNOSIS) { DiagnosisScreen() }
                 composable(Route.SHOPPING) {
