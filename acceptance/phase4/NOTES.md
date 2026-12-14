@@ -74,3 +74,8 @@
 - 기존 `POST /api/vton`에 `useAvatar=true`를 더하는 방식이다. personImage를 보내지 않는다. garmentImage는 앱이 만든 코디 그림.
 - 재사용 키는 아바타·정렬한 clothesIds·옷 imageUrl·엔진·모델이라, 옷 순서를 바꿔 보내도 재사용된다(테스트가 순서를 뒤집어 보낸다).
 - 가짜 AI 서버 `/ai/vton`은 폼을 읽지 않으므로 personKind 필드가 더해져도 바꾸지 않는다. 호출 수는 `/__calls`로 센다.
+
+## FR-49 살까 말까 옷 섞어 입혀보기 (2026-12-14 추가)
+- 후보 옷은 `POST /api/vton`의 `extraGarment`(파일)·`extraCategory`로 보낸다. 옷장에 저장하지 않는다(테스트가 옷장 개수로 확인).
+- 재사용 키에 후보 사진 바이트 해시가 들어가므로, 다른 후보 사진은 `fixtures/tiny_transparent.png`로 바꿔 보낸다.
+- 아바타 모드로만 확인한다. 내 사진 모드도 같은 필드를 받지만 사진·횟수 규칙은 FR-45·47 테스트가 이미 본다.
