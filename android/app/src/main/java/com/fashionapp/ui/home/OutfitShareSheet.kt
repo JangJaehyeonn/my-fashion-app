@@ -218,7 +218,7 @@ private fun AvatarProgressBox(progress: AvatarProgress, ratio: ShareRatio) {
     }
 }
 
-/** "이번 주 아바타 입어보기가 N회 남아 N일만 만들 수 있어요" / "그만큼 만들기" / "코디 그림 카드로". */
+/** "이번 주 아바타 입혀보기가 N회 남아 N일만 만들 수 있어요" / "그만큼 만들기" / "코디 그림 카드로". */
 @Composable
 private fun ShortageDialog(shortage: AvatarShortage, viewModel: OutfitShareViewModel) {
     AlertDialog(

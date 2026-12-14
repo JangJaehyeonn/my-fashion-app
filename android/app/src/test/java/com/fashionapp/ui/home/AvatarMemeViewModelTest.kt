@@ -132,7 +132,7 @@ class AvatarMemeViewModelTest {
         assertTrue(vtonApi.calls.isEmpty())
         val shortage = sheet().shortage!!
         assertEquals(AvatarShortage(2, 5), shortage)
-        assertEquals("이번 주 아바타 입어보기가 2회 남아 2일만 만들 수 있어요", shortage.text)
+        assertEquals("이번 주 아바타 입혀보기가 2회 남아 2일만 만들 수 있어요", shortage.text)
 
         vm.confirmShortage()
 

@@ -42,7 +42,7 @@ data class ShareSheet(
     val avatarContent: OutfitShareContent? = null,
     /** Avatar fittings in progress ("아바타가 옷 갈아입는 중 k / M"). */
     val progress: AvatarProgress? = null,
-    /** "이번 주 아바타 입어보기가 N회 남아…" dialog before starting. */
+    /** "이번 주 아바타 입혀보기가 N회 남아…" dialog before starting. */
     val shortage: AvatarShortage? = null
 ) {
     val effectiveTitle: String get() = titleInput.ifBlank { defaultTitle }
@@ -294,7 +294,7 @@ class OutfitShareViewModel @Inject constructor(
         const val MSG_SHARE_FAILED = "공유 카드를 만들지 못했어요. 잠시 후 다시 시도해 주세요."
         const val MSG_AVATAR_FAILED = "아바타 카드를 만들지 못했어요. 코디 그림 카드로 공유할 수 있어요."
         const val MSG_AVATAR_CONSENT =
-            "아바타 입어보기에는 가상 피팅 동의가 필요해요. 코디 탭 '이 코디 입어보기'에서 동의한 뒤 다시 해 주세요."
+            "아바타 입혀보기에는 가상 피팅 동의가 필요해요. 코디 탭 '아바타에 입혀보기'에서 동의한 뒤 다시 해 주세요."
         const val MSG_AVATAR_GONE = "아바타가 없어요. 마이 탭 '내 아바타'에서 만들어 주세요."
     }
 }

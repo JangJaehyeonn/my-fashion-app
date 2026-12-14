@@ -81,7 +81,7 @@ class CaptureCountdownTest {
 
     @Test
     fun `start button label and rule`() {
-        assertEquals("3벌 입어보기", OutfitTryOnCopy.startLabel(3))
+        assertEquals("3벌 입혀보기", OutfitTryOnCopy.startLabel(3))
         assertEquals(false, OutfitTryOnCopy.canStart(0, isProcessing = false, remaining = 3))
         assertEquals(true, OutfitTryOnCopy.canStart(1, isProcessing = false, remaining = null))
         assertEquals(false, OutfitTryOnCopy.canStart(2, isProcessing = false, remaining = 0))
@@ -90,6 +90,6 @@ class CaptureCountdownTest {
         // issue #152: one short line so the outlined button never wraps
         assertEquals("다시 만들기 · 2회", OutfitTryOnCopy.retryLabel(2))
         assertEquals("다시 만들기", OutfitTryOnCopy.retryLabel(null))
-        assertEquals("이번 주 입어보기 2 / 3회 남음", OutfitTryOnCopy.weeklyLine(2))
+        assertEquals("이번 주 내 사진 입어보기 2 / 3회 남음", OutfitTryOnCopy.weeklyLine(2))
     }
 }

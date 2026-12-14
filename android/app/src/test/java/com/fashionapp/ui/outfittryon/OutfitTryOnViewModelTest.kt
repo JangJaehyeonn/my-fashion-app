@@ -114,7 +114,7 @@ class OutfitTryOnViewModelTest {
         authApi.consentAt = "2026-12-10T10:00:00"
         vtonApi.quota = 3
         entry.refresh()
-        assertEquals("이번 주 입어보기 3 / 3회 남음", entry.weeklyLine())
+        assertEquals("이번 주 내 사진 입어보기 3 / 3회 남음", entry.weeklyLine())
 
         // '이 코디 입어보기' on a look with a bag: the bag is left out
         entry.open(listOf(coat, shirt, slacks, sneakers, bag), Situation.WORK)
@@ -153,7 +153,7 @@ class OutfitTryOnViewModelTest {
         // back on the outfit tab the line is refreshed from the server
         vtonApi.quota = 2
         entry.refresh()
-        assertEquals("이번 주 입어보기 2 / 3회 남음", entry.weeklyLine())
+        assertEquals("이번 주 내 사진 입어보기 2 / 3회 남음", entry.weeklyLine())
     }
 
     @Test
@@ -175,7 +175,7 @@ class OutfitTryOnViewModelTest {
         val state = viewModel.state.value
         assertNull(state.pickingSlot)
         assertEquals(listOf("tee", "slacks"), state.selection.ids)
-        assertEquals("2벌 입어보기", OutfitTryOnCopy.startLabel(state.selection.count))
+        assertEquals("2벌 입혀보기", OutfitTryOnCopy.startLabel(state.selection.count))
         assertTrue(state.canStart)
 
         viewModel.removeSlot(ClothesCategory.BOTTOM)
@@ -353,7 +353,7 @@ class OutfitTryOnViewModelTest {
         vtonApi.quota = 3
         vtonApi.avatarQuota = 20
         entry.refresh()
-        assertEquals("이번 주 아바타 입어보기 20 / 20회 남음", entry.weeklyLine())
+        assertEquals("이번 주 아바타 입혀보기 20 / 20회 남음", entry.weeklyLine())
 
         entry.open(listOf(coat, shirt, slacks, sneakers), Situation.WORK)
         viewModel.start()
@@ -364,7 +364,7 @@ class OutfitTryOnViewModelTest {
         assertFalse(asked.showPhotoSource)
         assertFalse(asked.showAvatarChoice)
         assertEquals(TryOnMode.AVATAR, asked.activeMode)
-        assertEquals("이번 주 아바타 입어보기 20 / 20회 남음", asked.weeklyLine)
+        assertEquals("이번 주 아바타 입혀보기 20 / 20회 남음", asked.weeklyLine)
 
         vtonApi.result = VtonResult("https://img/avatar.png", remainingThisWeek = 19)
         viewModel.tryOnWithAvatar { byteArrayOf(7, 7) }
@@ -500,6 +500,29 @@ class OutfitTryOnViewModelTest {
         assertEquals("아바타에 입혀 본 모습이에요. 실제 핏·색과 다를 수 있어요.", OutfitTryOnCopy.AVATAR_RESULT_NOTICE)
         assertEquals("거울 셀카도 돼요. 몸 전체가 나오게 찍어 주세요.", OutfitTryOnCopy.PHOTO_SOURCE_HINT)
         assertEquals("내 사진으로 입어보기", OutfitTryOnCopy.RESULT_OWN_PHOTO)
+    }
+
+    @Test
+    fun `avatar fitting buttons say 입혀보기 while own photo fitting keeps 입어보기`() {
+        assertEquals("아바타에 입혀보기", OutfitTryOnCopy.ENTRY_BUTTON)
+        assertEquals("옷장에서 골라 입혀보기", OutfitTryOnCopy.PICK_FROM_CLOSET)
+        assertEquals("입혀볼 옷 고르기", OutfitTryOnCopy.PICK_TITLE)
+        assertEquals("4벌 입혀보기", OutfitTryOnCopy.startLabel(4))
+        assertEquals("이번 주 아바타 입혀보기 7 / 20회 남음", OutfitTryOnCopy.avatarWeeklyLine(7))
+        assertEquals("이번 주 내 사진 입어보기 1 / 3회 남음", OutfitTryOnCopy.weeklyLine(1))
+    }
+
+    @Test
+    fun `outfit tab weekly line depends on whether an avatar exists`() {
+        vtonApi.quota = 2
+        vtonApi.avatarQuota = 18
+
+        entry.refresh()
+        assertEquals("이번 주 내 사진 입어보기 2 / 3회 남음", entry.weeklyLine())
+
+        avatarApi.avatar = sampleAvatar
+        entry.refresh()
+        assertEquals("이번 주 아바타 입혀보기 18 / 20회 남음", entry.weeklyLine())
     }
 
     @Test

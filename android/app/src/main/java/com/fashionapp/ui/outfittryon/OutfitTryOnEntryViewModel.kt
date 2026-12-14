@@ -15,9 +15,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * FR-45 entry on the outfit (home) tab: "이번 주 입어보기 N / 3회 남음" under the look card buttons, and
- * "이 코디 입어보기" handing the look to the outfit try-on screen. FR-47: with an avatar the line shows the avatar
- * count ("이번 주 아바타 입어보기 N / 20회 남음"), since trying on goes to the avatar first.
+ * FR-45 entry on the outfit (home) tab: "이번 주 내 사진 입어보기 N / 3회 남음" under the look card buttons, and
+ * "아바타에 입혀보기" handing the look to the outfit try-on screen. FR-47: with an avatar the line shows the avatar
+ * count ("이번 주 아바타 입혀보기 N / 20회 남음"), since trying on goes to the avatar first.
  */
 @HiltViewModel
 class OutfitTryOnEntryViewModel @Inject constructor(
@@ -47,7 +47,7 @@ class OutfitTryOnEntryViewModel @Inject constructor(
         }
     }
 
-    /** "이 코디 입어보기": the look's outer, top, bottom and shoes go to the try-on screen as they are. */
+    /** "아바타에 입혀보기": the look's outer, top, bottom and shoes go to the try-on screen as they are. */
     fun open(items: List<Clothes>, situation: Situation?) {
         handoff.put(OutfitTryOnStart(items, situation))
     }
