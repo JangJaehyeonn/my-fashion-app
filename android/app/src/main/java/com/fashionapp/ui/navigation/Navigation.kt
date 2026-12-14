@@ -36,6 +36,8 @@ import com.fashionapp.ui.mypage.BodyProfileScreen
 import com.fashionapp.ui.mypage.ChangePasswordScreen
 import com.fashionapp.ui.mypage.CommuteSettingsScreen
 import com.fashionapp.ui.mypage.MyPageScreen
+import com.fashionapp.ui.avatar.AvatarBuilderScreen
+import com.fashionapp.ui.avatar.MyAvatarScreen
 import com.fashionapp.ui.onboarding.OnboardingScreen
 import com.fashionapp.ui.outfittryon.OutfitTryOnScreen
 import com.fashionapp.ui.purchase.PurchaseCheckScreen
@@ -58,6 +60,9 @@ object Route {
     const val SIGNUP = "signup"
     const val CHANGE_PASSWORD = "change_password"
     const val COMMUTE_SETTINGS = "commute_settings"
+    // FR-46 my avatar (shows the builder when there is none) and the 3-step builder
+    const val AVATAR = "avatar"
+    const val AVATAR_BUILDER = "avatar_builder"
     const val AGE_GATE = "age_gate"
     const val ONBOARDING = "onboarding"
     // FR-38 account recovery and email registration
@@ -312,7 +317,28 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                         onEditBodyProfile = { navController.navigate(Route.BODY_PROFILE) },
                         onChangePassword = { navController.navigate(Route.CHANGE_PASSWORD) },
                         onEditCommute = { navController.navigate(Route.COMMUTE_SETTINGS) },
-                        onRegisterEmail = { navController.navigate(Route.EMAIL_REGISTER) }
+                        onRegisterEmail = { navController.navigate(Route.EMAIL_REGISTER) },
+                        onOpenAvatar = { navController.navigate(Route.AVATAR) }
+                    )
+                }
+                composable(Route.AVATAR) {
+                    MyAvatarScreen(
+                        onBack = { navController.popBackStack() },
+                        onBuild = {
+                            navController.navigate(Route.AVATAR_BUILDER) {
+                                popUpTo(Route.AVATAR) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+                composable(Route.AVATAR_BUILDER) {
+                    AvatarBuilderScreen(
+                        onBack = { navController.popBackStack() },
+                        onDone = {
+                            navController.navigate(Route.AVATAR) {
+                                popUpTo(Route.AVATAR_BUILDER) { inclusive = true }
+                            }
+                        }
                     )
                 }
                 composable(Route.COMMUTE_SETTINGS) {

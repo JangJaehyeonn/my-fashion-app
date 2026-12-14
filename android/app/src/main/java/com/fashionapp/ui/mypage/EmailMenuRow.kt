@@ -36,7 +36,12 @@ object EmailMenuLabel {
 
 /** Id accounts only: label left, registered email prefix (or '미등록') right, then ›. */
 @Composable
-fun EmailMenuRow(profile: UserProfile?, onClick: () -> Unit) {
+fun EmailMenuRow(profile: UserProfile?, onClick: () -> Unit) =
+    ValueMenuRow(EmailMenuLabel.label(profile), EmailMenuLabel.value(profile), onClick)
+
+/** Settings row with a value on the right (e.g. FR-38 email, FR-46 avatar body sentence), then ›. */
+@Composable
+fun ValueMenuRow(label: String, value: String?, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -45,9 +50,9 @@ fun EmailMenuRow(profile: UserProfile?, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(EmailMenuLabel.label(profile), fontSize = 14.sp, color = WearonColors.Ink, modifier = Modifier.weight(1f))
-        Text(
-            EmailMenuLabel.value(profile),
+        Text(label, fontSize = 14.sp, color = WearonColors.Ink, modifier = Modifier.weight(1f))
+        if (value != null) Text(
+            value,
             fontSize = 13.sp,
             color = WearonColors.SubText,
             maxLines = 1,

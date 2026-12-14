@@ -3,6 +3,7 @@ package com.fashionapp.di
 import com.fashionapp.data.api.AccountEmailApi
 import com.fashionapp.data.api.ApiClient
 import com.fashionapp.data.api.AuthApi
+import com.fashionapp.data.api.AvatarApi
 import com.fashionapp.data.api.ClothesApi
 import com.fashionapp.data.api.ClothesPhotoApi
 import com.fashionapp.data.api.DiagnosisApi
@@ -86,4 +87,10 @@ object AppModule {
     @Singleton
     fun provideVtonApi(apiClient: ApiClient): VtonApi =
         apiClient.retrofit.create(VtonApi::class.java)
+
+    // FR-46 my avatar
+    @Provides
+    @Singleton
+    fun provideAvatarApi(apiClient: ApiClient): AvatarApi =
+        apiClient.retrofit.create(AvatarApi::class.java)
 }
