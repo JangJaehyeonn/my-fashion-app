@@ -17,7 +17,7 @@ from app.core import config
 from app.routers import vton as vton_router
 from app.services import vton_gemini, vton_service
 
-ENV_NAMES = ("VTON_ENGINE", "VTON_GEMINI_MODEL", "GEMINI_API_KEY")
+ENV_NAMES = ("VTON_ENGINE", "VTON_GEMINI_MODEL", "VTON_PHOTO_MODEL", "GEMINI_API_KEY")
 
 
 class FakeSpace:
@@ -347,3 +347,113 @@ def test_idm_engine_ignores_outfit_mode(api: TestClient, space: FakeSpace, monke
 
     assert response.status_code == 200
     assert len(space.calls) == 1
+
+
+# ---- FR-47: personKind (photo|avatar) picks the prompt and model ----
+
+def use_models(monkeypatch: pytest.MonkeyPatch, gemini_model: str, photo_model: str) -> None:
+    use_engine(monkeypatch, "gemini", gemini_model)
+    monkeypatch.setattr(config.settings, "vton_photo_model", photo_model)
+
+
+def post_kind(api: TestClient, mode: str | None, person_kind: str | None) -> Any:
+    data = {"garment_desc": "outer: 검정 코트; top: 흰색 셔츠; bottom: 검정 슬랙스"}
+    if mode is not None:
+        data["mode"] = mode
+    if person_kind is not None:
+        data["personKind"] = person_kind
+    return api.post(
+        "/ai/vton",
+        files={
+            "person_image": ("person.png", b"person-png", "image/png"),
+            "garment_image": ("outfit_board.png", b"board-png", "image/png"),
+        },
+        data=data,
+    )
+
+
+def test_photo_model_defaults_to_3_pro_and_blank_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert settings_from_env(monkeypatch, {}).vton_photo_model == "gemini-3-pro-image"
+    assert settings_from_env(monkeypatch, {"VTON_PHOTO_MODEL": " "}).vton_photo_model == "gemini-3-pro-image"
+    loaded = settings_from_env(monkeypatch, {"VTON_PHOTO_MODEL": "gemini-3.1-flash-image"})
+    assert loaded.vton_photo_model == "gemini-3.1-flash-image"
+
+
+def test_avatar_uses_the_studio_prompt_and_vton_gemini_model(api: TestClient, space: FakeSpace,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    use_models(monkeypatch, "gemini-2.5-flash-image", "gemini-3-pro-image")
+    gemini = fake_gemini(monkeypatch, image_response(b"avatar-result"))
+
+    response = post_kind(api, "outfit", "avatar")
+
+    assert response.status_code == 200
+    call = gemini.calls[0]
+    assert call["model"] == "gemini-2.5-flash-image"
+    prompt, person, board = call["contents"]
+    assert prompt.startswith(vton_gemini.AVATAR_OUTFIT_TRYON_PROMPT)
+    assert "검정 코트" in prompt
+    assert (person.inline_data.data, board.inline_data.data) == (b"person-png", b"board-png")
+
+
+def test_photo_outfit_uses_the_mirror_prompt_and_vton_photo_model(api: TestClient, space: FakeSpace,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    use_models(monkeypatch, "gemini-2.5-flash-image", "gemini-3-pro-image")
+    gemini = fake_gemini(monkeypatch, image_response(b"photo-result"))
+
+    response = post_kind(api, "outfit", "photo")
+
+    assert response.status_code == 200
+    call = gemini.calls[0]
+    assert call["model"] == "gemini-3-pro-image"
+    assert call["config"].image_config.image_size == "1K"
+    assert call["contents"][0].startswith(vton_gemini.OUTFIT_TRYON_PROMPT)
+
+
+def test_person_kind_defaults_to_photo(api: TestClient, space: FakeSpace, monkeypatch: pytest.MonkeyPatch) -> None:
+    use_models(monkeypatch, "gemini-2.5-flash-image", "gemini-3-pro-image")
+    gemini = fake_gemini(monkeypatch, image_response(b"photo-result"))
+
+    assert post_kind(api, "outfit", None).status_code == 200
+    assert gemini.calls[0]["model"] == "gemini-3-pro-image"
+    assert gemini.calls[0]["contents"][0].startswith(vton_gemini.OUTFIT_TRYON_PROMPT)
+
+
+@pytest.mark.parametrize("person_kind", [None, "photo"])
+def test_single_mode_keeps_the_original_prompt_and_model(api: TestClient, space: FakeSpace,
+                                                         monkeypatch: pytest.MonkeyPatch,
+                                                         person_kind: str | None) -> None:
+    use_models(monkeypatch, "gemini-2.5-flash-image", "gemini-3-pro-image")
+    gemini = fake_gemini(monkeypatch, image_response(b"single-result"))
+
+    assert post_kind(api, "single", person_kind).status_code == 200
+    assert gemini.calls[0]["model"] == "gemini-2.5-flash-image"
+    assert gemini.calls[0]["contents"][0] == vton_gemini.TRYON_PROMPT
+
+
+def test_unknown_person_kind_is_rejected_without_a_call(api: TestClient, space: FakeSpace,
+                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    use_engine(monkeypatch, "gemini")
+    gemini = fake_gemini(monkeypatch, image_response(b"never"))
+
+    assert post_kind(api, "outfit", "mannequin").status_code == 400
+    assert gemini.calls == []
+
+
+def test_studio_prompt_replaces_the_base_clothes_and_keeps_the_person() -> None:
+    prompt = vton_gemini.AVATAR_OUTFIT_TRYON_PROMPT
+    for words in ("same person", "face", "body shape", "pose", "grey background",
+                  "light grey t-shirt", "shorts", "socks", "Do not leave out any garment"):
+        assert words in prompt
+    assert "Put the outer layer on top of the top, worn open at the front" in prompt
+    assert "If the outfit board has no shoes, keep the white socks" in prompt
+
+
+def test_mirror_prompt_keeps_one_person_the_phone_hand_and_the_whole_outfit() -> None:
+    prompt = vton_gemini.OUTFIT_TRYON_PROMPT
+    assert "mirror selfie" in prompt
+    assert "Draw only the one person seen in the mirror and do not add any new person" in prompt
+    assert "hand holding the phone" in prompt and "face" in prompt and "hair" in prompt
+    assert "without cropping or changing them" in prompt
+    assert "Change the clothes on the whole body, not only part of it" in prompt
+    assert "Put the outer layer on top of the top" in prompt
+    assert "composition" in prompt and "background" in prompt

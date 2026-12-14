@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.List;
 import java.util.UUID;
@@ -27,11 +28,23 @@ public class VtonController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<VtonResponse>> tryOn(
             @CurrentUser UserPrincipal userPrincipal,
-            @RequestParam("personImage") MultipartFile personImage,
+            // FR-47: not needed (and ignored) when useAvatar=true
+            @RequestParam(value = "personImage", required = false) MultipartFile personImage,
             @RequestParam("garmentImage") MultipartFile garmentImage,
             @RequestParam(value = "garmentDesc", required = false, defaultValue = "") String garmentDesc,
             // FR-45: repeated form field, 1–4 ids → outfit fitting with an app-made outfit board as garmentImage
-            @RequestParam(value = "clothesIds", required = false) List<UUID> clothesIds) {
+            @RequestParam(value = "clothesIds", required = false) List<UUID> clothesIds,
+            // FR-47: true → fit the outfit on the user's avatar instead of a photo
+            @RequestParam(value = "useAvatar", required = false, defaultValue = "false") boolean useAvatar)
+            throws MissingServletRequestPartException {
+        if (useAvatar) {
+            return ResponseEntity.ok(ApiResponse.success(
+                    vtonService.tryOnAvatar(userPrincipal.getId(), garmentImage, clothesIds)));
+        }
+        if (personImage == null) {
+            // same 400 as before personImage became optional
+            throw new MissingServletRequestPartException("personImage");
+        }
         return ResponseEntity.ok(ApiResponse.success(
                 vtonService.tryOn(userPrincipal.getId(), personImage, garmentImage, garmentDesc, clothesIds)
         ));

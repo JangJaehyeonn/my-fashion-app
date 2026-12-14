@@ -84,6 +84,18 @@ public class AvatarService {
                 .orElseThrow(() -> new CustomException(ErrorCode.AVATAR_NOT_FOUND));
     }
 
+    /** FR-47: the user's chosen avatar for fitting, or 404 AVATAR_NOT_FOUND. */
+    public Avatar selected(UUID userId) {
+        return avatarRepository.findFirstByUserIdAndSelectedTrueOrderByCreatedAtDesc(userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.AVATAR_NOT_FOUND));
+    }
+
+    /** FR-47: bytes of the chosen avatar image, or 404 AVATAR_NOT_FOUND when the stored image is gone. */
+    public byte[] imageBytes(Avatar avatar) {
+        return imageStorage.readBytes(avatar.getImageKey())
+                .orElseThrow(() -> new CustomException(ErrorCode.AVATAR_NOT_FOUND));
+    }
+
     /** Un-selects the avatar and clears the stored height and weight. The user profile is not touched. */
     public void delete(UUID userId) {
         avatarRepository.clearAll(userId);
@@ -134,7 +146,7 @@ public class AvatarService {
     }
 
     /** Gemini usually answers PNG; JPEG is recognised by its first bytes. */
-    static String contentTypeOf(byte[] bytes) {
+    public static String contentTypeOf(byte[] bytes) {
         boolean jpeg = bytes.length >= 3 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xD8
                 && (bytes[2] & 0xFF) == 0xFF;
         return jpeg ? "image/jpeg" : "image/png";

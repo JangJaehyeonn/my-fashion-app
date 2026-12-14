@@ -1,5 +1,7 @@
 package com.fashionapp.domain.vton;
 
+import com.fashionapp.domain.avatar.Avatar;
+import com.fashionapp.domain.avatar.AvatarService;
 import com.fashionapp.domain.clothes.Clothes;
 import com.fashionapp.domain.clothes.ClothesRepository;
 import com.fashionapp.domain.consent.ConsentType;
@@ -68,6 +70,7 @@ class VtonServiceTest {
     @Mock RedisTemplate<String, String> redisTemplate;
     @Mock ValueOperations<String, String> ops;
     @Mock ClothesRepository clothesRepository;
+    @Mock AvatarService avatarService;
 
     private final Map<String, String> redis = new HashMap<>();
     private final UUID userId = UUID.randomUUID();
@@ -98,9 +101,13 @@ class VtonServiceTest {
     }
 
     private VtonService service(String engine, String model, int weeklyLimit) {
+        return service(new VtonResultCache(redisTemplate, Duration.ofDays(7), engine, model), weeklyLimit, 20);
+    }
+
+    private VtonService service(VtonResultCache cache, int weeklyLimit, int avatarWeeklyLimit) {
         return new VtonService(userRepository, aiServerClient, imageStorage, eventRecorder,
-                new VtonWeeklyLimiter(redisTemplate, CLOCK, weeklyLimit),
-                new VtonResultCache(redisTemplate, Duration.ofDays(7), engine, model), clothesRepository);
+                new VtonWeeklyLimiter(redisTemplate, CLOCK, weeklyLimit), cache, clothesRepository,
+                new VtonAvatarWeeklyLimiter(redisTemplate, CLOCK, avatarWeeklyLimit), avatarService);
     }
 
     private VtonService service() {
@@ -351,5 +358,134 @@ class VtonServiceTest {
         String sorted = java.util.stream.Stream.of(top.getId(), bottom.getId()).map(UUID::toString).sorted()
                 .collect(java.util.stream.Collectors.joining(","));
         verify(ops).set(org.mockito.ArgumentMatchers.endsWith(":outfit:" + sorted), anyString(), any(Duration.class));
+    }
+
+    @Test
+    @DisplayName("내 사진 코디 피팅의 재사용 키는 VTON_PHOTO_MODEL을 따른다")
+    void photoOutfitReuseKeyFollowsPhotoModel() {
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        owns(top, bottom);
+
+        outfit(service(new VtonResultCache(redisTemplate, Duration.ofDays(7), "gemini", "gemini-2.5-flash-image",
+                "gemini-3-pro-image"), 10, 20), PERSON, ids(top, bottom));
+        outfit(service(new VtonResultCache(redisTemplate, Duration.ofDays(7), "gemini", "gemini-2.5-flash-image",
+                "gemini-3.1-flash-image"), 10, 20), PERSON, ids(top, bottom));
+
+        verify(aiServerClient, times(2)).virtualTryOn(any(), any(), anyString(), anyString());
+    }
+
+    // ---- FR-47 avatar fitting ----
+
+    private final UUID avatarId = UUID.randomUUID();
+    private static final byte[] AVATAR_PNG = {(byte) 0x89, 'P', 'N', 'G'};
+
+    private void hasAvatar() {
+        Avatar avatar = org.mockito.Mockito.mock(Avatar.class);
+        given(avatar.getId()).willReturn(avatarId);
+        given(avatarService.selected(userId)).willReturn(avatar);
+        given(avatarService.imageBytes(avatar)).willReturn(AVATAR_PNG);
+        AiVtonResponse response = new AiVtonResponse();
+        ReflectionTestUtils.setField(response, "resultImageBase64", Base64.getEncoder().encodeToString(new byte[]{8}));
+        given(aiServerClient.virtualTryOnAvatar(any(), anyString(), any(), anyString()))
+                .willReturn(CompletableFuture.completedFuture(response));
+    }
+
+    private VtonResponse avatarTryOn(VtonService service, List<UUID> ids) {
+        return service.tryOnAvatar(userId, new MockMultipartFile("garmentImage", "board.png", "image/png", GARMENT), ids);
+    }
+
+    @Test
+    @DisplayName("아바타 코디: 아바타 이미지로 한 번 부르고 아바타 횟수만 1 쓴다, 내 사진 횟수는 그대로")
+    void avatarFittingUsesAvatarCountOnly() {
+        hasAvatar();
+        Clothes top = piece("TOP", "흰색 셔츠");
+        Clothes bottom = piece("BOTTOM", "검정 슬랙스");
+        Clothes shoes = piece("SHOES", "흰색 스니커즈");
+        owns(top, bottom, shoes);
+        VtonService service = service();
+
+        VtonResponse res = avatarTryOn(service, ids(top, bottom, shoes));
+
+        assertThat(res.getRemainingThisWeek()).isEqualTo(19);
+        assertThat(service.quota(userId)).isEqualTo(new VtonQuotaResponse(3, 19));
+        verify(aiServerClient).virtualTryOnAvatar(eq(AVATAR_PNG), eq("image/png"), any(),
+                eq("top: 흰색 셔츠; bottom: 검정 슬랙스; shoes: 흰색 스니커즈"));
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString(), anyString());
+        verify(eventRecorder).record(userId, EventType.VTON_USED);
+    }
+
+    @Test
+    @DisplayName("같은 아바타·같은 옷 묶음(순서 무관)은 외부 호출 없이 재사용, 옷 사진이 바뀌면 다시 만든다")
+    void avatarFittingIsReused() {
+        hasAvatar();
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        owns(top, bottom);
+        VtonService service = service();
+
+        VtonResponse first = avatarTryOn(service, ids(top, bottom));
+        VtonResponse again = avatarTryOn(service, ids(bottom, top));
+        assertThat(again.getResultImageUrl()).isEqualTo(first.getResultImageUrl());
+        assertThat(again.getRemainingThisWeek()).isEqualTo(19);
+        verify(aiServerClient, times(1)).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+
+        ReflectionTestUtils.setField(top, "imageUrl", "clothes/new.jpg");
+        avatarTryOn(service, ids(top, bottom));
+        verify(aiServerClient, times(2)).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+        verify(ops, times(2)).set(org.mockito.ArgumentMatchers.startsWith(
+                "vton:avatar-result:" + userId + ":" + avatarId + ":"), anyString(), eq(Duration.ofDays(7)));
+    }
+
+    @Test
+    @DisplayName("아바타 한도를 다 쓰면 429 VTON_WEEKLY_LIMIT, 외부 호출 없음")
+    void avatarWeeklyLimit() {
+        hasAvatar();
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        Clothes shoes = piece("SHOES", "신발");
+        owns(top, bottom, shoes);
+        VtonService service = service(new VtonResultCache(redisTemplate, Duration.ofDays(7), "gemini", "m"), 3, 1);
+
+        avatarTryOn(service, ids(top, bottom));
+        assertThatThrownBy(() -> avatarTryOn(service, ids(top, bottom, shoes)))
+                .isInstanceOfSatisfying(CustomException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_WEEKLY_LIMIT));
+        verify(aiServerClient, times(1)).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+        assertThat(service.quota(userId).remainingThisWeek()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("아바타 모드에 clothesIds가 없으면 400 VTON_OUTFIT_INVALID, 아바타가 없으면 404 AVATAR_NOT_FOUND")
+    void avatarFittingErrors() {
+        hasAvatar();
+        VtonService service = service();
+        for (List<UUID> request : java.util.Arrays.asList(null, List.<UUID>of())) {
+            assertThatThrownBy(() -> avatarTryOn(service, request))
+                    .isInstanceOfSatisfying(CustomException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_OUTFIT_INVALID));
+        }
+
+        Clothes top = piece("TOP", "셔츠");
+        owns(top);
+        given(avatarService.selected(userId)).willThrow(new CustomException(ErrorCode.AVATAR_NOT_FOUND));
+        assertThatThrownBy(() -> avatarTryOn(service, ids(top)))
+                .isInstanceOfSatisfying(CustomException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.AVATAR_NOT_FOUND));
+        verify(aiServerClient, never()).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("아바타 모드도 가상 피팅 동의가 없으면 403")
+    void avatarFittingNeedsConsent() {
+        hasAvatar();
+        User user = User.builder().nickname("t").provider(User.AuthProvider.google).providerId("none").build();
+        given(userRepository.findById(userId)).willReturn(Optional.of(user));
+        Clothes top = piece("TOP", "셔츠");
+        owns(top);
+
+        assertThatThrownBy(() -> avatarTryOn(service(), ids(top))).isInstanceOfSatisfying(CustomException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_CONSENT_REQUIRED));
+        verify(aiServerClient, never()).virtualTryOnAvatar(any(), anyString(), any(), anyString());
     }
 }

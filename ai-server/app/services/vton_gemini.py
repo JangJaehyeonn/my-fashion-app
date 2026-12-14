@@ -29,7 +29,30 @@ OUTFIT_TRYON_PROMPT = (
     "several garments (for example an outer layer, a top, a bottom and shoes) laid out flat on a white background. "
     "Create one photo of the same person wearing every garment from the outfit board at the same time, "
     "each on the right part of the body. Do not leave out any garment from the board. "
-    "Keep the person's face, body shape, pose and the background exactly as in the first image. "
+    # FR-47 (issue #151): own photos are often mirror selfies; a second person appeared and the outer was dropped
+    "The first image may be a mirror selfie. Draw only the one person seen in the mirror and do not add any new "
+    "person. Keep the hand holding the phone, the face and the hair as they are, without cropping or changing them. "
+    "Change the clothes on the whole body, not only part of it. "
+    "Put the outer layer on top of the top, not instead of it. "
+    "Keep the person's face, body shape, pose and the background exactly as in the first image, "
+    "and keep the same composition. "
+    "Keep each garment's color, pattern and logos exactly as on the board. "
+    "Do not put the white board, shadows of the flat lay or any text into the result. "
+    "The result is a single photo with the same framing and aspect ratio as the first image. "
+    "Return only the edited photo."
+)
+
+# FR-47: the first image is the user's FR-46 avatar (studio shot, grey background, light grey tee, shorts, socks).
+AVATAR_OUTFIT_TRYON_PROMPT = (
+    "The first image is a full-body studio photo of a person on a plain grey background, wearing a light grey "
+    "t-shirt, shorts and socks. The second image is an outfit board: several garments (for example an outer layer, "
+    "a top, a bottom and shoes) laid out flat on a white background. "
+    "Create one photo of the same person wearing every garment from the outfit board at the same time. "
+    "Keep the same person, face, body shape and pose, and keep the plain grey background. "
+    "Replace the light grey t-shirt, the shorts and the socks entirely with the garments from the outfit board. "
+    "Do not leave out any garment from the board. "
+    "Put the outer layer on top of the top, worn open at the front. "
+    "If the outfit board has no shoes, keep the white socks as they are. "
     "Keep each garment's color, pattern and logos exactly as on the board. "
     "Do not put the white board, shadows of the flat lay or any text into the result. "
     "The result is a single photo with the same framing and aspect ratio as the first image. "
@@ -39,6 +62,11 @@ OUTFIT_TRYON_PROMPT = (
 VTON_MODE_SINGLE = "single"
 VTON_MODE_OUTFIT = "outfit"
 VTON_MODES = (VTON_MODE_SINGLE, VTON_MODE_OUTFIT)
+
+# FR-47: who is in the first image. photo = the user's own photo (default), avatar = the FR-46 avatar image.
+PERSON_KIND_PHOTO = "photo"
+PERSON_KIND_AVATAR = "avatar"
+PERSON_KINDS = (PERSON_KIND_PHOTO, PERSON_KIND_AVATAR)
 
 # Smallest output size per model family (model name prefix → ImageConfig.image_size).
 # gemini-2.5-flash-image has no size option (fixed 1K), so it gets no image config.
@@ -74,14 +102,28 @@ def build_config(model: str) -> types.GenerateContentConfig:
     return types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=image_config)
 
 
-def build_prompt(mode: str = VTON_MODE_SINGLE, garment_desc: str = "") -> str:
-    """Single keeps the FR-36/37 prompt as is. Outfit names the pieces the server listed so none is dropped."""
-    if mode != VTON_MODE_OUTFIT:
+def build_prompt(mode: str = VTON_MODE_SINGLE, garment_desc: str = "", person_kind: str = PERSON_KIND_PHOTO) -> str:
+    """Single keeps the FR-36/37 prompt as is. Outfit names the pieces the server listed so none is dropped.
+
+    FR-47: an avatar gets the studio prompt; an own-photo outfit gets the mirror-selfie aware board prompt.
+    """
+    if person_kind == PERSON_KIND_AVATAR:
+        base = AVATAR_OUTFIT_TRYON_PROMPT
+    elif mode == VTON_MODE_OUTFIT:
+        base = OUTFIT_TRYON_PROMPT
+    else:
         return TRYON_PROMPT
     desc = garment_desc.strip()
     if not desc:
-        return OUTFIT_TRYON_PROMPT
-    return f"{OUTFIT_TRYON_PROMPT} The outfit board contains: {desc}."
+        return base
+    return f"{base} The outfit board contains: {desc}."
+
+
+def model_for(mode: str = VTON_MODE_SINGLE, person_kind: str = PERSON_KIND_PHOTO) -> str:
+    """FR-47: photo + outfit → VTON_PHOTO_MODEL; avatar and single fittings → VTON_GEMINI_MODEL."""
+    if person_kind == PERSON_KIND_PHOTO and mode == VTON_MODE_OUTFIT:
+        return settings.vton_photo_model
+    return settings.vton_gemini_model
 
 
 def build_contents(
@@ -91,9 +133,10 @@ def build_contents(
     garment_mime: str,
     mode: str = VTON_MODE_SINGLE,
     garment_desc: str = "",
+    person_kind: str = PERSON_KIND_PHOTO,
 ) -> list[Any]:
     return [
-        build_prompt(mode, garment_desc),
+        build_prompt(mode, garment_desc, person_kind),
         types.Part.from_bytes(data=person, mime_type=person_mime),
         types.Part.from_bytes(data=garment, mime_type=garment_mime),
     ]
@@ -122,16 +165,17 @@ async def gemini_try_on(
     garment_mime: str,
     mode: str = VTON_MODE_SINGLE,
     garment_desc: str = "",
+    person_kind: str = PERSON_KIND_PHOTO,
 ) -> str:
-    model = settings.vton_gemini_model
+    model = model_for(mode, person_kind)
     try:
         response = await _get_client().aio.models.generate_content(
             model=model,
-            contents=build_contents(person, person_mime, garment, garment_mime, mode, garment_desc),
+            contents=build_contents(person, person_mime, garment, garment_mime, mode, garment_desc, person_kind),
             config=build_config(model),
         )
         image = extract_image(response)
     except Exception:
-        logger.exception("Gemini 가상 피팅 실패 (model=%s, mode=%s)", model, mode)
+        logger.exception("Gemini 가상 피팅 실패 (model=%s, mode=%s, person_kind=%s)", model, mode, person_kind)
         raise
     return base64.b64encode(image).decode("utf-8")

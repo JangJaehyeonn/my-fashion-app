@@ -24,6 +24,8 @@ VTON_ENGINE_GEMINI = "gemini"
 VTON_ENGINES = (VTON_ENGINE_IDM, VTON_ENGINE_GEMINI)
 DEFAULT_VTON_GEMINI_MODEL = "gemini-2.5-flash-image"
 DEFAULT_AVATAR_GEMINI_MODEL = "gemini-2.5-flash-image"
+# FR-47: own-photo outfit fittings. In the 2026-12-14 comparison only 3-pro dressed a mirror selfie in every piece.
+DEFAULT_VTON_PHOTO_MODEL = "gemini-3-pro-image"
 
 
 class Settings(BaseSettings):
@@ -46,12 +48,15 @@ class Settings(BaseSettings):
     # FR-36: try-on engine and Gemini image model. GEMINI_API_KEY is only needed when VTON_ENGINE=gemini.
     vton_engine: str = VTON_ENGINE_IDM
     vton_gemini_model: str = DEFAULT_VTON_GEMINI_MODEL
+    # FR-47: own-photo outfit fittings (VTON_PHOTO_MODEL); avatar and single fittings keep VTON_GEMINI_MODEL
+    vton_photo_model: str = DEFAULT_VTON_PHOTO_MODEL
     gemini_api_key: str | None = None
     # FR-46: avatar image model (AVATAR_GEMINI_MODEL). Uses GEMINI_API_KEY; without it /ai/avatar answers 503.
     avatar_gemini_model: str = DEFAULT_AVATAR_GEMINI_MODEL
 
     @field_validator("ai_model_classify", "ai_model_select", "ai_model_reason", "ai_model_diagnosis",
-                     "vton_engine", "vton_gemini_model", "avatar_gemini_model", mode="before")
+                     "vton_engine", "vton_gemini_model", "vton_photo_model", "avatar_gemini_model",
+                     mode="before")
     @classmethod
     def blank_model_uses_default(cls, value: Any, info: ValidationInfo) -> Any:
         """An empty AI_MODEL_* (e.g. left blank in .env) means 'not set', not a model named ''."""
