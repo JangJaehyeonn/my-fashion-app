@@ -104,6 +104,18 @@ class EventServiceTest {
     }
 
     @Test
+    @DisplayName("아바타 밈 카드(FR-48)는 kind AVATAR_WEEK·AVATAR_SITUATION으로 남는다")
+    void shareCardRecordsAvatarKinds() {
+        service.shareCardCreated(userId, new ShareCardCreatedRequest("avatar_week", "feed", 5));
+        service.shareCardCreated(userId, new ShareCardCreatedRequest("AVATAR_SITUATION", "STORY", null));
+
+        verify(recorder).record(userId, EventType.SHARE_CARD_CREATED,
+                java.util.Map.of("kind", "AVATAR_WEEK", "ratio", "FEED", "recordedDays", 5));
+        verify(recorder).record(userId, EventType.SHARE_CARD_CREATED,
+                java.util.Map.of("kind", "AVATAR_SITUATION", "ratio", "STORY"));
+    }
+
+    @Test
     @DisplayName("모르는 kind·ratio, 범위 밖 recordedDays, 빈 본문은 props에서 빠진다")
     void shareCardDropsInvalidValues() {
         service.shareCardCreated(userId, new ShareCardCreatedRequest("닉네임", "../photo.jpg", 9));

@@ -6,11 +6,12 @@ import java.util.Set;
 
 /**
  * FR-43 POST /api/events/share-card body: {"kind": "WEEK" | "SITUATION", "ratio": "FEED" | "STORY", "recordedDays": 4}.
- * Only these whitelisted values reach the event; no nickname, location, weather or photo path.
+ * FR-48 adds the avatar meme cards: kind "AVATAR_WEEK" | "AVATAR_SITUATION".
+ * Only these whitelisted values reach the event; no nickname, height, weight, location, weather or photo path.
  */
 public record ShareCardCreatedRequest(String kind, String ratio, Integer recordedDays) {
 
-    static final Set<String> KINDS = Set.of("WEEK", "SITUATION");
+    static final Set<String> KINDS = Set.of("WEEK", "SITUATION", "AVATAR_WEEK", "AVATAR_SITUATION");
     static final Set<String> RATIOS = Set.of("FEED", "STORY");
 
     public Map<String, Object> props() {

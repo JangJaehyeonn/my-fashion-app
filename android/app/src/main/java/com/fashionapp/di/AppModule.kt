@@ -13,9 +13,13 @@ import com.fashionapp.data.api.PurchaseCheckApi
 import com.fashionapp.data.api.SampleClosetApi
 import com.fashionapp.data.api.VtonApi
 import com.fashionapp.data.api.WearApi
+import android.content.Context
+import com.fashionapp.ui.outfittryon.OutfitBoardMaker
+import com.fashionapp.ui.outfittryon.OutfitBoardRenderer
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -93,4 +97,9 @@ object AppModule {
     @Singleton
     fun provideAvatarApi(apiClient: ApiClient): AvatarApi =
         apiClient.retrofit.create(AvatarApi::class.java)
+
+    // FR-48: outfit boards for the avatar meme cards, drawn without a screen
+    @Provides
+    fun provideOutfitBoardMaker(@ApplicationContext context: Context): OutfitBoardMaker =
+        OutfitBoardMaker { pieces -> OutfitBoardRenderer.renderPng(context, pieces) }
 }

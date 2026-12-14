@@ -36,6 +36,7 @@ object OutfitShareRenderer {
     private const val CELL_CORNER = 28f
     private const val PHOTO_SIZE = 600
     private const val RESULT_PHOTO_SIZE = 1400
+    private const val AVATAR_LABEL_HEIGHT = 64f
 
     private val ink = WearonColors.Ink.toArgb()
     private val ivory = WearonColors.Ivory.toArgb()
@@ -48,7 +49,10 @@ object OutfitShareRenderer {
     /** Loads every photo the card draws (software bitmaps). A photo that fails to load is left out. */
     suspend fun loadPhotos(context: Context, content: OutfitShareContent): Map<Any, Bitmap> {
         val models = when (content) {
-            is OutfitShareContent.Week -> content.cells.flatMap { it.pieces }.mapNotNull { it.image }
+            // FR-48: a day with an avatar result draws that photo only
+            is OutfitShareContent.Week -> content.cells.flatMap { cell ->
+                cell.photo?.let { listOf(it) } ?: cell.pieces.mapNotNull { it.image }
+            }
             // FR-45: the try-on result is drawn larger than a piece
             is OutfitShareContent.Situation -> content.photo?.let { listOf(it) }
                 ?: content.pieces.mapNotNull { it.image }
@@ -99,7 +103,10 @@ object OutfitShareRenderer {
 
         val cellCount = content.cells.size + if (content.summaryCellText != null) 1 else 0
         val rects = OutfitShareLayout.weekCells(ratio, cellCount).map { it.toRectF() }
-        content.cells.forEachIndexed { index, cell -> drawDayCell(canvas, rects[index], cell, photos) }
+        content.cells.forEachIndexed { index, cell ->
+            if (content.avatar) drawAvatarDayCell(canvas, rects[index], cell, photos)
+            else drawDayCell(canvas, rects[index], cell, photos)
+        }
         content.summaryCellText?.let { drawSummaryCell(canvas, rects[content.cells.size], it) }
 
         val logo = textPaint(40f, ink, bold = true).apply {
@@ -117,6 +124,24 @@ object OutfitShareRenderer {
         canvas.drawText(day.dayLabel, cell.left + 22f, cell.top + 50f, textPaint(34f, ink, bold = true))
         val area = RectF(cell.left + 10f, cell.top + 66f, cell.right - 10f, cell.bottom - 10f)
         drawCollage(canvas, area, day.pieces, photos)
+    }
+
+    /**
+     * FR-48 avatar day: the avatar result fills the cell (a failed day draws its collage instead),
+     * the day letter sits under it.
+     */
+    private fun drawAvatarDayCell(canvas: Canvas, cell: RectF, day: ShareDayCell, photos: Map<Any, Bitmap>) {
+        canvas.drawRoundRect(cell, CELL_CORNER, CELL_CORNER, fill(beige))
+        val area = RectF(cell.left, cell.top, cell.right, cell.bottom - AVATAR_LABEL_HEIGHT)
+        val photo = day.photo?.let { photos[it] }
+        if (photo != null) {
+            drawResultPhoto(canvas, area, photo)
+        } else {
+            drawCollage(canvas, RectF(area.left + 10f, area.top + 10f, area.right - 10f, area.bottom - 4f), day.pieces, photos)
+        }
+        val label = textPaint(34f, ink, bold = true).apply { textAlign = Paint.Align.CENTER }
+        val labelBox = RectF(cell.left, area.bottom, cell.right, cell.bottom)
+        canvas.drawText(day.dayLabel, labelBox.centerX(), baseline(labelBox, label), label)
     }
 
     private fun drawSummaryCell(canvas: Canvas, cell: RectF, text: String) {
