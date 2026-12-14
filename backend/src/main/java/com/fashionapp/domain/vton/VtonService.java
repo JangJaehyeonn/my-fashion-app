@@ -2,6 +2,7 @@ package com.fashionapp.domain.vton;
 
 import com.fashionapp.domain.avatar.Avatar;
 import com.fashionapp.domain.avatar.AvatarService;
+import com.fashionapp.domain.clothes.Clothes;
 import com.fashionapp.domain.clothes.ClothesRepository;
 import com.fashionapp.domain.event.EventRecorder;
 import com.fashionapp.domain.event.EventType;
@@ -20,6 +21,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -56,13 +58,19 @@ public class VtonService {
      * because the garment photos go to Google. Counted on the avatar weekly limit, apart from own-photo fittings.
      */
     public VtonResponse tryOnAvatar(UUID userId, MultipartFile garmentImage, List<UUID> clothesIds) {
+        return tryOnAvatar(userId, garmentImage, clothesIds, null);
+    }
+
+    /**
+     * FR-49: [extra] is a candidate piece (not stored) fitted together with the closet pieces; the candidate alone is
+     * fine. Its kind and photo hash are part of the reuse key.
+     */
+    public VtonResponse tryOnAvatar(UUID userId, MultipartFile garmentImage, List<UUID> clothesIds, VtonExtra extra) {
         requireConsent(userId);
-        if (clothesIds == null || clothesIds.isEmpty()) {
-            throw new CustomException(ErrorCode.VTON_OUTFIT_INVALID);
-        }
-        VtonOutfit.checkRequestedIds(clothesIds);
+        List<UUID> ids = clothesIds == null ? List.of() : clothesIds;
+        VtonOutfit.checkRequestedIds(ids, extra);
         Avatar avatar = avatarService.selected(userId);
-        VtonOutfit outfit = outfitOf(userId, clothesIds);
+        VtonOutfit outfit = outfitOf(userId, ids, extra);
 
         // same avatar + same pieces (ids and photos) + same engine/model → earlier result, no call and no count
         String piecesKey = outfit.piecesKey();
@@ -80,8 +88,13 @@ public class VtonService {
         resultCache.putAvatar(userId, avatar.getId(), piecesKey, imageKey);
         Integer remaining = avatarWeeklyLimiter.consume(userId);
 
-        eventRecorder.record(userId, EventType.VTON_USED);
+        recordUsed(userId, outfit);
         return response(imageKey, remaining);
+    }
+
+    // FR-49: hasExtra only — never the product address, title or photo
+    private void recordUsed(UUID userId, VtonOutfit outfit) {
+        eventRecorder.record(userId, EventType.VTON_USED, Map.of("hasExtra", outfit != null && outfit.hasExtra()));
     }
 
     private void requireConsent(UUID userId) {
@@ -111,9 +124,16 @@ public class VtonService {
      */
     public VtonResponse tryOn(UUID userId, MultipartFile personImage, MultipartFile garmentImage, String garmentDesc,
                               List<UUID> clothesIds) {
+        return tryOn(userId, personImage, garmentImage, garmentDesc, clothesIds, null);
+    }
+
+    /** FR-49: with [extra] it is always an outfit fitting (the candidate alone is fine), as on the avatar. */
+    public VtonResponse tryOn(UUID userId, MultipartFile personImage, MultipartFile garmentImage, String garmentDesc,
+                              List<UUID> clothesIds, VtonExtra extra) {
         requireConsent(userId);
 
-        VtonOutfit outfit = outfitOf(userId, clothesIds);
+        List<UUID> ids = clothesIds == null ? List.of() : clothesIds;
+        VtonOutfit outfit = ids.isEmpty() && extra == null ? null : outfitOf(userId, ids, extra);
         String outfitKey = outfit == null ? null : outfit.reuseKeyPart();
 
         byte[] person = bytesOf(personImage);
@@ -136,16 +156,15 @@ public class VtonService {
         // only a successful synthesis uses the weekly limit; failures above throw before this line
         Integer remaining = weeklyLimiter.consume(userId);
 
-        eventRecorder.record(userId, EventType.VTON_USED);
+        recordUsed(userId, outfit);
         return response(imageKey, remaining);
     }
 
-    private VtonOutfit outfitOf(UUID userId, List<UUID> clothesIds) {
-        if (clothesIds == null || clothesIds.isEmpty()) {
-            return null;
-        }
-        VtonOutfit.checkRequestedIds(clothesIds);
-        return VtonOutfit.of(clothesIds, clothesRepository.findByUser_IdAndIdIn(userId, clothesIds));
+    // FR-49: the candidate is never stored, so a fitting of the candidate alone reads no clothes
+    private VtonOutfit outfitOf(UUID userId, List<UUID> ids, VtonExtra extra) {
+        VtonOutfit.checkRequestedIds(ids, extra);
+        List<Clothes> owned = ids.isEmpty() ? List.of() : clothesRepository.findByUser_IdAndIdIn(userId, ids);
+        return VtonOutfit.of(ids, owned, extra);
     }
 
     private AiVtonResponse callAi(Supplier<CompletableFuture<AiVtonResponse>> call) {

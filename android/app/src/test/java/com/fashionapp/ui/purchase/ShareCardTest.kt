@@ -6,6 +6,7 @@ import com.fashionapp.data.model.ResultSharedRequest
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.FittingGarmentHandoff
+import com.fashionapp.data.repository.OutfitTryOnHandoff
 import com.fashionapp.data.repository.PurchaseCheckRepository
 import com.fashionapp.data.repository.ResultShareReporter
 import com.fashionapp.ui.navigation.FakeEventApi
@@ -49,7 +50,8 @@ class ShareCardTest {
         ClothesRepository(FakeClothesApi()),
         ClosetChanges(),
         FittingGarmentHandoff(),
-        ResultShareReporter(eventApi)
+        ResultShareReporter(eventApi),
+        OutfitTryOnHandoff()
     )
 
     private fun TestScope.onResult(): PurchaseCheckViewModel {

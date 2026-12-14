@@ -14,7 +14,12 @@ import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.CompressedPhoto
 import com.fashionapp.data.repository.FittingGarmentHandoff
+import com.fashionapp.data.repository.CandidateGarment
+import com.fashionapp.data.repository.CandidateOrigin
 import com.fashionapp.data.repository.HandoffGarment
+import com.fashionapp.data.repository.OutfitTryOnHandoff
+import com.fashionapp.data.repository.OutfitTryOnStart
+import com.fashionapp.ui.outfittryon.OutfitSelection
 import com.fashionapp.data.repository.ProductImageSource
 import com.fashionapp.data.repository.ProductPage
 import com.fashionapp.data.repository.PurchaseCheckRepository
@@ -72,6 +77,8 @@ data class PurchaseCheckState(
     val registered: Clothes? = null,
     /** FR-18: the photo was handed to the fitting screen, which should open now. */
     val openFitting: Boolean = false,
+    /** FR-49: the candidate was handed to the outfit try-on screen, which should open now. */
+    val openOutfitTryOn: Boolean = false,
     /** FR-33: the card to render and hand to the share sheet now; cleared once the sheet opened or failed. */
     val shareCard: ShareCardContent? = null
 ) {
@@ -114,7 +121,8 @@ data class AttributeEdit(
  * FR-17: picks one photo (camera, gallery or product URL), compresses it with ImageCompressor,
  * takes an optional price and runs the purchase check. Analysis steps advance on a timer,
  * but the result is shown as soon as the response arrives.
- * FR-18: on the result, 살래요/안 살래요 record the decision, 고치기 re-judges (FR-13) and 입어보기 opens fitting.
+ * FR-18: on the result, 살래요/안 살래요 record the decision and 고치기 re-judges (FR-13).
+ * FR-49: 입혀보기 opens the outfit try-on with this photo as the candidate piece.
  */
 @HiltViewModel
 class PurchaseCheckViewModel @Inject constructor(
@@ -124,7 +132,8 @@ class PurchaseCheckViewModel @Inject constructor(
     private val clothesRepository: ClothesRepository,
     private val closetChanges: ClosetChanges,
     private val garmentHandoff: FittingGarmentHandoff,
-    private val shareReporter: ResultShareReporter
+    private val shareReporter: ResultShareReporter,
+    private val outfitHandoff: OutfitTryOnHandoff
 ) : ViewModel() {
 
     private val source: PurchaseSource = savedStateHandle.get<String>(ARG_SOURCE)
@@ -324,15 +333,28 @@ class PurchaseCheckViewModel @Inject constructor(
         }
     }
 
-    /** 입어보기: hands this photo to the fitting screen as the garment image. */
+    /**
+     * FR-49 입혀보기: opens the outfit picking with this photo as the candidate in its judged kind's slot and the
+     * other slots filled with the representative combo (outfits[0]). A kind that cannot be worn yet (ETC, unknown)
+     * keeps the FR-18 single-piece fitting.
+     */
     fun tryOn() {
         val current = _state.value
         val photo = current.photo ?: return
-        garmentHandoff.put(HandoffGarment(photo.jpeg, current.resultUi?.title.orEmpty()))
-        _state.update { it.copy(openFitting = true) }
+        val title = current.resultUi?.title.orEmpty()
+        val category = current.result?.item?.category?.takeIf { it in OutfitSelection.SLOTS }
+        if (category == null) {
+            garmentHandoff.put(HandoffGarment(photo.jpeg, title))
+            _state.update { it.copy(openFitting = true) }
+            return
+        }
+        val combo = current.result?.outfits?.firstOrNull()?.clothesIds.orEmpty().mapNotNull { current.closet[it] }
+        val candidate = CandidateGarment(photo.jpeg, category, title, CandidateOrigin.PURCHASE_CHECK)
+        outfitHandoff.put(OutfitTryOnStart(combo, situation = null, candidate = candidate))
+        _state.update { it.copy(openOutfitTryOn = true) }
     }
 
-    fun onFittingOpened() = _state.update { it.copy(openFitting = false) }
+    fun onFittingOpened() = _state.update { it.copy(openFitting = false, openOutfitTryOn = false) }
 
     // ---- share (FR-33) ----
 
@@ -389,6 +411,8 @@ class PurchaseCheckViewModel @Inject constructor(
         /** Navigation argument name, must match Route.PURCHASE_CHECK. */
         const val ARG_SOURCE = "source"
         const val STEP_DURATION_MS = 1_500L
+        /** FR-49: the middle bottom button (was '입어보기'). */
+        const val TRY_ON_LABEL = "입혀보기"
         const val MAX_PRICE_DIGITS = 9
         val ANALYSIS_STEPS = listOf("옷 분석 (종류·색·소재)", "내 옷장과 비교", "늘어나는 코디 계산")
 

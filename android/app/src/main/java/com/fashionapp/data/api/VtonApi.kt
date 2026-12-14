@@ -19,7 +19,10 @@ interface VtonApi {
         @Part("garmentDesc") garmentDesc: RequestBody
     ): ApiResponse<VtonResult>
 
-    /** FR-45: outfit fitting. [garmentImage] is the outfit board, [clothesIds] one "clothesIds" part per piece. */
+    /**
+     * FR-45: outfit fitting. [garmentImage] is the outfit board, [clothesIds] one "clothesIds" part per piece
+     * (FR-49: followed by the candidate's "extraGarment" file and "extraCategory" parts, when there is one).
+     */
     @Multipart
     @POST("vton")
     suspend fun tryOnOutfit(
@@ -28,7 +31,7 @@ interface VtonApi {
         @Part clothesIds: List<MultipartBody.Part>
     ): ApiResponse<VtonResult>
 
-    /** FR-47: outfit fitting on the user's avatar — no person photo, [useAvatar] is "true". */
+    /** FR-47: outfit fitting on the user's avatar — no person photo, [useAvatar] is "true". FR-49: as above. */
     @Multipart
     @POST("vton")
     suspend fun tryOnAvatar(

@@ -10,6 +10,10 @@ import com.fashionapp.data.model.VtonQuota
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.AuthRepository
 import com.fashionapp.data.repository.FittingGarmentHandoff
+import com.fashionapp.data.repository.OutfitTryOnHandoff
+import com.fashionapp.data.repository.ProductPage
+import com.fashionapp.data.repository.CandidateOrigin
+import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.VtonRepository
 import com.fashionapp.ui.signup.FakeAuthApi
@@ -51,9 +55,12 @@ class FittingViewModelTest {
             garmentHandoff = FittingGarmentHandoff(),
             uploadParts = VtonUploadParts(object : UploadImageCompressor {
                 override suspend fun compress(open: () -> InputStream?): ByteArray = ByteArray(0)
-            })
+            }),
+            outfitHandoff = outfitHandoff
         )
     }
+
+    private val outfitHandoff = OutfitTryOnHandoff()
 
     @Before
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -187,6 +194,86 @@ class FittingViewModelTest {
         val body = """{"success":false,"data":null,"message":"$message","code":"$code"}"""
             .toResponseBody("application/json".toMediaType())
         return HttpException(Response.error<Any>(status, body))
+    }
+
+    // ---- FR-49 '내 옷이랑 같이 입혀보기' ----
+
+    @Test
+    fun `product title words preselect the kind`() {
+        val cases = mapOf(
+            "울 블렌드 롱 코트" to ClothesCategory.OUTER,
+            "데님 트러커 자켓" to ClothesCategory.OUTER,
+            "경량 패딩 점퍼" to ClothesCategory.OUTER,
+            "오버핏 맨투맨" to ClothesCategory.TOP,
+            "크루넥 니트" to ClothesCategory.TOP,
+            "옥스포드 셔츠" to ClothesCategory.TOP,
+            "와이드 슬랙스" to ClothesCategory.BOTTOM,
+            "스트레이트 청바지" to ClothesCategory.BOTTOM,
+            "플리츠 스커트" to ClothesCategory.BOTTOM,
+            "캔버스 스니커즈" to ClothesCategory.SHOES,
+            "페니 로퍼" to ClothesCategory.SHOES,
+            "첼시 부츠" to ClothesCategory.SHOES
+        )
+        cases.forEach { (title, kind) -> assertEquals(title, kind, CandidateKind.fromTitle(title)) }
+        assertNull(CandidateKind.fromTitle("에코백"))
+        assertNull(CandidateKind.fromTitle(null))
+        assertEquals(
+            listOf(ClothesCategory.OUTER, ClothesCategory.TOP, ClothesCategory.BOTTOM, ClothesCategory.SHOES),
+            CandidateKind.CHOICES
+        )
+    }
+
+    @Test
+    fun `loading a product chooses the kind chip from its title, no match leaves it unselected`() {
+        viewModel.showProduct(ProductPage("2024 FW 울 코트", listOf("https://shop/a.jpg")))
+        assertEquals(ClothesCategory.OUTER, viewModel.candidateCategory.value)
+
+        viewModel.showProduct(ProductPage("데일리 에코백", listOf("https://shop/b.jpg")))
+        assertNull(viewModel.candidateCategory.value)
+        viewModel.selectCandidateCategory(ClothesCategory.TOP)
+        assertEquals(ClothesCategory.TOP, viewModel.candidateCategory.value)
+    }
+
+    @Test
+    fun `wear with my clothes hands only the candidate to outfit picking`() {
+        viewModel.showProduct(ProductPage("오버핏 맨투맨", listOf("https://shop/a.jpg")))
+
+        viewModel.tryOnWithMyClothes { byteArrayOf(4, 2) }
+
+        assertTrue(viewModel.openOutfitTryOn.value)
+        val start = outfitHandoff.take()!!
+        assertTrue(start.pieces.isEmpty())
+        val candidate = start.candidate!!
+        assertEquals(ClothesCategory.TOP, candidate.category)
+        assertEquals("오버핏 맨투맨", candidate.name)
+        assertEquals(CandidateOrigin.FITTING, candidate.origin)
+        assertTrue(candidate.photo.contentEquals(byteArrayOf(4, 2)))
+        // no fitting was sent from here
+        assertEquals(0, vtonApi.tryOnCalls)
+
+        viewModel.onOutfitTryOnOpened()
+        assertFalse(viewModel.openOutfitTryOn.value)
+    }
+
+    @Test
+    fun `wear with my clothes needs a kind and reports an unreadable photo`() {
+        viewModel.showProduct(ProductPage("에코백", listOf("https://shop/a.jpg")))
+        viewModel.tryOnWithMyClothes { byteArrayOf(1) }
+        assertFalse(viewModel.openOutfitTryOn.value)
+        assertNull(outfitHandoff.take())
+
+        viewModel.selectCandidateCategory(ClothesCategory.SHOES)
+        viewModel.tryOnWithMyClothes { error("옷 사진을 읽지 못했어요.") }
+        assertFalse(viewModel.openOutfitTryOn.value)
+        assertEquals("옷 사진을 읽지 못했어요.", viewModel.errorMessage.value)
+        assertFalse(viewModel.isPreparingCandidate.value)
+    }
+
+    @Test
+    fun `fitting screen button texts`() {
+        assertEquals("이 옷은", FittingCopy.KIND_LABEL)
+        assertEquals("내 옷이랑 같이 입혀보기", FittingCopy.WEAR_WITH_MINE)
+        assertEquals("내 사진에 이 옷만 입혀보기", FittingCopy.SINGLE_PIECE)
     }
 }
 

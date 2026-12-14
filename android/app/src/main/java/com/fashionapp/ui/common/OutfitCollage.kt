@@ -47,6 +47,7 @@ private val CollageShape = RoundedCornerShape(12.dp)
 private val PieceCardShape = RoundedCornerShape(8.dp)
 private const val NEW_BADGE = "새 옷"
 const val REVIVED_CHIP = "오랜만이에요"
+const val CANDIDATE_CHIP = "살까 고민 중"
 
 /**
  * FR-40 '코디 그림': the outfit's photos laid flat on one beige sheet without overlapping.
@@ -115,33 +116,47 @@ private fun NewBadge(modifier: Modifier) {
     )
 }
 
-/** FR-40 name chips under the collage. The revived piece (FR-29) gets a brown dot and "오랜만이에요". */
+/**
+ * FR-40 name chips under the collage. The revived piece (FR-29) gets a brown dot and "오랜만이에요".
+ * FR-49: the candidate piece ([candidateKey]) gets a pink dot and "살까 고민 중".
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OutfitNameChips(pieces: List<CollagePiece>, revivedKey: String? = null, modifier: Modifier = Modifier) {
+fun OutfitNameChips(
+    pieces: List<CollagePiece>,
+    revivedKey: String? = null,
+    modifier: Modifier = Modifier,
+    candidateKey: String? = null
+) {
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        pieces.forEach { piece -> NameChip(piece.name, revived = piece.key == revivedKey) }
+        pieces.forEach { piece ->
+            when (piece.key) {
+                candidateKey -> NameChip(piece.name, CANDIDATE_CHIP, WearonColors.CandidatePink)
+                revivedKey -> NameChip(piece.name, REVIVED_CHIP, WearonColors.Accent)
+                else -> NameChip(piece.name, mark = null, color = WearonColors.Ink)
+            }
+        }
     }
 }
 
 @Composable
-private fun NameChip(name: String, revived: Boolean) {
+private fun NameChip(name: String, mark: String?, color: Color) {
     Row(
         Modifier.border(1.dp, WearonColors.Line, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (revived) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(WearonColors.Accent))
+        if (mark != null) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
             Spacer(Modifier.width(4.dp))
         }
         Text(
-            if (revived) "$name · $REVIVED_CHIP" else name,
+            if (mark != null) "$name · $mark" else name,
             fontSize = 12.sp,
-            color = if (revived) WearonColors.Accent else WearonColors.Ink,
+            color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

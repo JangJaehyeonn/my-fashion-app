@@ -1,7 +1,14 @@
 package com.fashionapp.ui.outfittryon
 
+import com.fashionapp.data.image.PhotoChoices
 import com.fashionapp.data.image.UploadImageCompressor
+import com.fashionapp.data.image.UploadPhoto
 import com.fashionapp.data.image.VtonUploadParts
+import com.fashionapp.data.repository.CandidateGarment
+import com.fashionapp.data.repository.CandidateOrigin
+import com.fashionapp.data.repository.OutfitTryOnStart
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertArrayEquals
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.Situation
@@ -75,9 +82,13 @@ class OutfitTryOnViewModelTest {
             uploadParts = VtonUploadParts(object : UploadImageCompressor {
                 override suspend fun compress(open: () -> InputStream?): ByteArray = ByteArray(0)
             }),
-            avatarRepository = avatarRepository
+            avatarRepository = avatarRepository,
+            photoCompressor = cleaner
         )
     }
+
+    /** FR-49 candidate cleanup: returns [cleaned] (or fails), and can hold the result until [release]. */
+    private val cleaner = FakeCleaner()
 
     @Before
     fun setUp() {
@@ -540,5 +551,162 @@ class OutfitTryOnViewModelTest {
         assertNull((OutfitShareFormatter.situation(
             com.fashionapp.ui.home.LookCard(listOf(shirt), "", ""), Situation.DATE
         ) as OutfitShareContent.Situation).photo)
+    }
+
+    // ---- FR-49 살까 말까 옷 섞어 입혀보기 ----
+
+    private val candidatePhoto = "candidate-original".toByteArray()
+
+    private fun candidate(origin: CandidateOrigin, category: ClothesCategory = ClothesCategory.OUTER) =
+        CandidateGarment(candidatePhoto, category, "울 코트", origin)
+
+    private fun partNamed(parts: List<MultipartBody.Part>, name: String): MultipartBody.Part? =
+        parts.firstOrNull { disposition(it).contains("name=\"$name\"") }
+
+    @Test
+    fun `purchase check candidate fills its slot with a badge and the combo fills the rest`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        avatarApi.avatar = sampleAvatar
+        cleaner.hold()
+        // the combo has an outer too: the candidate's slot wins
+        handoff.put(OutfitTryOnStart(listOf(coat, shirt, slacks), null, candidate(CandidateOrigin.PURCHASE_CHECK)))
+        viewModel.start()
+
+        val opened = viewModel.state.value
+        assertEquals("이 옷이랑 같이 입혀보기", opened.title)
+        assertEquals("고민 중인 옷에 내 옷을 맞춰 봐요", opened.subtitle)
+        assertTrue(opened.prefilledFromCombo)
+        assertEquals(listOf("shirt", "slacks"), opened.selection.ids)
+        assertTrue(opened.selection.isCandidateSlot(ClothesCategory.OUTER))
+        assertEquals(3, opened.selection.count)
+        // '사진 다듬는 중': nothing starts by itself and the button waits for the photo
+        assertTrue(opened.isCleaningCandidate)
+        assertFalse(opened.canStart)
+        assertFalse(opened.avatarRequested)
+        viewModel.requestTryOn()
+        assertFalse(viewModel.state.value.avatarRequested)
+
+        cleaner.release()
+        val ready = viewModel.state.value
+        assertFalse(ready.isCleaningCandidate)
+        assertTrue(ready.canStart)
+        assertEquals("3벌 입혀보기", OutfitTryOnCopy.startLabel(ready.selection.count))
+        assertArrayEquals(candidatePhoto, cleaner.inputs.single())
+
+        // the candidate slot cannot be changed from the closet; the others can
+        viewModel.pick(coat)
+        viewModel.openSlot(ClothesCategory.TOP)
+        viewModel.pick(tee)
+        assertEquals(listOf("tee", "slacks"), viewModel.state.value.selection.ids)
+        assertTrue(viewModel.state.value.selection.isCandidateSlot(ClothesCategory.OUTER))
+
+        viewModel.requestTryOn()
+        assertTrue(viewModel.state.value.avatarRequested)
+        viewModel.tryOnWithAvatar { byteArrayOf(7) }
+
+        val (_, parts, _) = vtonApi.avatarCalls.single()
+        assertEquals(listOf("tee", "slacks"), parts.filter { disposition(it).contains("name=\"clothesIds\"") }.map(::text))
+        val extra = partNamed(parts, "extraGarment")!!
+        assertTrue(disposition(extra).contains("filename=\"candidate.png\""))
+        assertEquals("image/png", extra.body.contentType().toString())
+        assertEquals("OUTER", text(partNamed(parts, "extraCategory")!!))
+
+        // result chips: the candidate first (outer slot) with its key, and '살래요' is offered
+        val done = viewModel.state.value
+        assertEquals(listOf("울 코트", "tee", "slacks"), done.resultPieces.map { it.name })
+        assertEquals(OutfitSelection.CANDIDATE_KEY, done.resultPieces.first().key)
+        assertTrue(done.showBuyLink)
+        assertEquals("이 코디가 마음에 들면 → 살래요", OutfitTryOnCopy.BUY_LINK)
+    }
+
+    @Test
+    fun `removing the candidate leaves my pieces only`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        avatarApi.avatar = sampleAvatar
+        handoff.put(OutfitTryOnStart(listOf(shirt, slacks), null, candidate(CandidateOrigin.PURCHASE_CHECK)))
+        viewModel.start()
+
+        viewModel.removeSlot(ClothesCategory.OUTER)
+        val state = viewModel.state.value
+        assertNull(state.selection.candidate)
+        assertEquals(2, state.selection.count)
+        assertNull(state.selection.extra)
+
+        viewModel.tryOnWithAvatar { byteArrayOf(7) }
+        val (_, parts, _) = vtonApi.avatarCalls.single()
+        assertNull(partNamed(parts, "extraGarment"))
+        assertNull(partNamed(parts, "extraCategory"))
+    }
+
+    @Test
+    fun `cleanup failure sends the original photo`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        avatarApi.avatar = sampleAvatar
+        cleaner.fail = true
+        handoff.put(OutfitTryOnStart(listOf(shirt), null, candidate(CandidateOrigin.PURCHASE_CHECK)))
+        viewModel.start()
+        assertTrue(viewModel.state.value.canStart)
+
+        viewModel.tryOnWithAvatar { byteArrayOf(7) }
+        val extra = partNamed(vtonApi.avatarCalls.single().second, "extraGarment")!!
+        assertTrue(disposition(extra).contains("filename=\"candidate.jpg\""))
+        assertArrayEquals(candidatePhoto, Buffer().also { extra.body.writeTo(it) }.readByteArray())
+    }
+
+    @Test
+    fun `fitting screen candidate opens with only its slot filled and can be sent alone on a photo`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        handoff.put(OutfitTryOnStart(emptyList(), null, candidate(CandidateOrigin.FITTING, ClothesCategory.TOP)))
+        viewModel.start()
+
+        val opened = viewModel.state.value
+        assertEquals("이 옷이랑 같이 입혀보기", opened.title)
+        assertFalse(opened.prefilledFromCombo)
+        assertTrue(opened.selection.ids.isEmpty())
+        assertEquals(1, opened.selection.count)
+        assertTrue(opened.canStart)
+        assertFalse(opened.avatarRequested)
+        // no avatar: "누구에게 입혀 볼까요?"
+        viewModel.requestTryOn()
+        assertTrue(viewModel.state.value.showAvatarChoice)
+
+        viewModel.onPersonPhoto { parts() }
+        val (_, sent) = vtonApi.outfitCalls.single()
+        assertNull(partNamed(sent, "clothesIds"))
+        assertEquals("TOP", text(partNamed(sent, "extraCategory")!!))
+        assertFalse(viewModel.state.value.showBuyLink)
+    }
+
+    @Test
+    fun `without a candidate the titles stay the FR-45 ones`() {
+        viewModel.start()
+        assertEquals(OutfitTryOnCopy.PICK_TITLE, viewModel.state.value.title)
+        assertFalse(viewModel.state.value.showBuyLink)
+        assertTrue(viewModel.state.value.selection.isReady)
+    }
+}
+
+/** FR-49: on-device cleanup double. [hold] keeps the result until [release]; [fail] makes cleanup throw. */
+internal class FakeCleaner : UploadImageCompressor {
+    var fail = false
+    val inputs = mutableListOf<ByteArray>()
+    private var gate: CompletableDeferred<Unit>? = null
+
+    fun hold() {
+        gate = CompletableDeferred()
+    }
+
+    fun release() {
+        gate?.complete(Unit)
+    }
+
+    override suspend fun compress(open: () -> InputStream?): ByteArray = open()?.use { it.readBytes() } ?: ByteArray(0)
+
+    override suspend fun prepareChoices(open: () -> InputStream?): PhotoChoices {
+        gate?.await()
+        val original = open()?.use { it.readBytes() } ?: error("no stream")
+        inputs += original
+        if (fail) error("decode failed")
+        return PhotoChoices(original, UploadPhoto(byteArrayOf(0x50, 0x4E), UploadPhoto.MIME_PNG), backgroundFailed = false)
     }
 }

@@ -163,7 +163,7 @@ class VtonServiceTest {
 
         assertThat(service.quota(userId).remainingThisWeek()).isEqualTo(3);
         verify(imageStorage, never()).storeBytes(any(), anyString(), anyString(), any());
-        verify(eventRecorder, never()).record(any(), eq(EventType.VTON_USED));
+        verify(eventRecorder, never()).record(any(), eq(EventType.VTON_USED), any());
     }
 
     @Test
@@ -412,7 +412,7 @@ class VtonServiceTest {
         verify(aiServerClient).virtualTryOnAvatar(eq(AVATAR_PNG), eq("image/png"), any(),
                 eq("top: 흰색 셔츠; bottom: 검정 슬랙스; shoes: 흰색 스니커즈"));
         verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString(), anyString());
-        verify(eventRecorder).record(userId, EventType.VTON_USED);
+        verify(eventRecorder).record(userId, EventType.VTON_USED, Map.of("hasExtra", false));
     }
 
     @Test
@@ -487,5 +487,123 @@ class VtonServiceTest {
         assertThatThrownBy(() -> avatarTryOn(service(), ids(top))).isInstanceOfSatisfying(CustomException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_CONSENT_REQUIRED));
         verify(aiServerClient, never()).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+    }
+
+    // ---- FR-49 candidate piece ----
+
+    private static final byte[] CANDIDATE = {7, 7, 7};
+
+    private static VtonExtra extra(byte[] photo, String category) {
+        return VtonExtra.of(new MockMultipartFile("extraGarment", "c.jpg", "image/jpeg", photo), category);
+    }
+
+    private VtonResponse avatarTryOn(VtonService service, List<UUID> ids, VtonExtra extra) {
+        return service.tryOnAvatar(userId, new MockMultipartFile("garmentImage", "board.png", "image/png", GARMENT),
+                ids, extra);
+    }
+
+    @Test
+    @DisplayName("후보 아우터 + 내 상의·하의: garmentDesc에 후보 종류를 넣어 한 번 부르고, 옷장을 저장하지 않는다")
+    void candidateOuterWithMyTopAndBottom() {
+        hasAvatar();
+        Clothes top = piece("TOP", "회색 맨투맨");
+        Clothes bottom = piece("BOTTOM", "검정 슬랙스");
+        owns(top, bottom);
+
+        avatarTryOn(service(), ids(top, bottom), extra(CANDIDATE, "OUTER"));
+
+        verify(aiServerClient).virtualTryOnAvatar(any(), anyString(), any(),
+                eq("outer: candidate piece; top: 회색 맨투맨; bottom: 검정 슬랙스"));
+        verify(clothesRepository, never()).save(any());
+        verify(eventRecorder).record(userId, EventType.VTON_USED, Map.of("hasExtra", true));
+    }
+
+    @Test
+    @DisplayName("후보만 1벌(clothesIds 없이)도 받고 옷장을 읽지 않는다")
+    void candidateAloneIsAllowed() {
+        hasAvatar();
+        avatarTryOn(service(), null, extra(CANDIDATE, "top"));
+
+        verify(aiServerClient).virtualTryOnAvatar(any(), anyString(), any(), eq("top: candidate piece"));
+        verify(clothesRepository, never()).findByUser_IdAndIdIn(any(), any());
+    }
+
+    @Test
+    @DisplayName("후보 종류가 내 옷과 겹치거나, 합쳐 5벌 이상이면 400 VTON_OUTFIT_INVALID")
+    void candidateOverlapOrTooManyIsInvalid() {
+        hasAvatar();
+        Clothes outer = piece("OUTER", "코트");
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        Clothes shoes = piece("SHOES", "신발");
+        owns(outer, top, bottom, shoes);
+        VtonService service = service();
+
+        assertThatThrownBy(() -> avatarTryOn(service, ids(top, bottom), extra(CANDIDATE, "TOP")))
+                .isInstanceOfSatisfying(CustomException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_OUTFIT_INVALID));
+        assertThatThrownBy(() -> avatarTryOn(service, ids(outer, top, bottom, shoes), extra(CANDIDATE, "SHOES")))
+                .isInstanceOfSatisfying(CustomException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_OUTFIT_INVALID));
+        verify(aiServerClient, never()).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("extraGarment·extraCategory는 함께 와야 하고, 종류는 아우터·상의·하의·신발만")
+    void extraNeedsBothFields() {
+        MockMultipartFile photo = new MockMultipartFile("extraGarment", "c.jpg", "image/jpeg", CANDIDATE);
+        assertThat(VtonExtra.of(null, null)).isNull();
+        assertThat(VtonExtra.of(null, " ")).isNull();
+        for (Runnable invalid : List.<Runnable>of(
+                () -> VtonExtra.of(photo, null),
+                () -> VtonExtra.of(null, "OUTER"),
+                () -> VtonExtra.of(photo, "ETC"),
+                () -> VtonExtra.of(photo, "UNCLASSIFIED"),
+                () -> VtonExtra.of(photo, "HAT"),
+                () -> VtonExtra.of(new MockMultipartFile("extraGarment", new byte[0]), "TOP"))) {
+            assertThatThrownBy(invalid::run).isInstanceOfSatisfying(CustomException.class,
+                    e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_OUTFIT_INVALID));
+        }
+    }
+
+    @Test
+    @DisplayName("같은 후보 사진·같은 옷이면 재사용, 후보 사진이나 종류가 다르면 새로 만든다")
+    void candidateReuseDependsOnPhotoAndKind() {
+        hasAvatar();
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        owns(top, bottom);
+        VtonService service = service();
+
+        VtonResponse first = avatarTryOn(service, ids(top, bottom), extra(CANDIDATE, "OUTER"));
+        VtonResponse again = avatarTryOn(service, ids(bottom, top), extra(CANDIDATE.clone(), "OUTER"));
+        assertThat(again.getResultImageUrl()).isEqualTo(first.getResultImageUrl());
+        verify(aiServerClient, times(1)).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+
+        avatarTryOn(service, ids(top, bottom), extra(new byte[]{6, 6}, "OUTER"));
+        avatarTryOn(service, ids(top), extra(CANDIDATE, "SHOES"));
+        avatarTryOn(service, ids(top, bottom), null);
+        verify(aiServerClient, times(4)).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("내 사진 모드도 후보를 받는다: 후보만 있어도 코디 모드, 후보 사진이 다르면 새로 만든다")
+    void photoModeTakesCandidate() {
+        Clothes bottom = piece("BOTTOM", "바지");
+        owns(bottom);
+        VtonService service = service();
+        MockMultipartFile person = new MockMultipartFile("personImage", "p.jpg", "image/jpeg", PERSON);
+        MockMultipartFile board = new MockMultipartFile("garmentImage", "board.png", "image/png", GARMENT);
+
+        service.tryOn(userId, person, board, "", List.of(), extra(CANDIDATE, "OUTER"));
+        service.tryOn(userId, person, board, "", ids(bottom), extra(CANDIDATE, "OUTER"));
+        service.tryOn(userId, person, board, "", ids(bottom), extra(CANDIDATE.clone(), "OUTER"));
+        service.tryOn(userId, person, board, "", ids(bottom), extra(new byte[]{1}, "OUTER"));
+
+        verify(aiServerClient).virtualTryOn(any(), any(), eq("outer: candidate piece"),
+                eq(AiServerClient.VTON_MODE_OUTFIT));
+        verify(aiServerClient, times(2)).virtualTryOn(any(), any(), eq("outer: candidate piece; bottom: 바지"),
+                eq(AiServerClient.VTON_MODE_OUTFIT));
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString());
     }
 }

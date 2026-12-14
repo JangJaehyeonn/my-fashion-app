@@ -6,16 +6,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.api.httpStatus
 import com.fashionapp.data.image.VtonUploadParts
+import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.AuthRepository
+import com.fashionapp.data.repository.CandidateGarment
+import com.fashionapp.data.repository.CandidateOrigin
 import com.fashionapp.data.repository.FittingGarmentHandoff
+import com.fashionapp.data.repository.OutfitTryOnHandoff
+import com.fashionapp.data.repository.OutfitTryOnStart
 import com.fashionapp.data.repository.ProductPage
 import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.VtonRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
@@ -39,8 +46,62 @@ class FittingViewModel @Inject constructor(
     private val vtonRepository: VtonRepository,
     private val authRepository: AuthRepository,
     private val garmentHandoff: FittingGarmentHandoff,
-    private val uploadParts: VtonUploadParts
+    private val uploadParts: VtonUploadParts,
+    private val outfitHandoff: OutfitTryOnHandoff
 ) : ViewModel() {
+
+    // ---- FR-49 '내 옷이랑 같이 입혀보기' ----
+
+    /** '이 옷은' chip: the garment's kind (preselected from the product title; null = not chosen). */
+    private val _candidateCategory = MutableStateFlow<ClothesCategory?>(null)
+    val candidateCategory = _candidateCategory.asStateFlow()
+
+    /** The garment was handed to the outfit try-on screen, which should open now. */
+    private val _openOutfitTryOn = MutableStateFlow(false)
+    val openOutfitTryOn = _openOutfitTryOn.asStateFlow()
+
+    private val _isPreparingCandidate = MutableStateFlow(false)
+    val isPreparingCandidate = _isPreparingCandidate.asStateFlow()
+
+    fun selectCandidateCategory(category: ClothesCategory) {
+        _candidateCategory.value = category
+    }
+
+    /** '내 옷이랑 같이 입혀보기': reads the garment photo and opens outfit picking with only the candidate slot filled. */
+    fun tryOnWithMyClothes(context: Context) {
+        val garment = _garment.value ?: return
+        tryOnWithMyClothes {
+            when (garment) {
+                is GarmentSource.Photo -> garment.jpeg
+                is GarmentSource.Remote -> productPageRepository.downloadImage(garment.imageUrl).getOrThrow().bytes
+                is GarmentSource.Local -> withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(garment.uri)?.use { it.readBytes() }
+                        ?: error(MSG_GARMENT_UNREADABLE)
+                }
+            }
+        }
+    }
+
+    internal fun tryOnWithMyClothes(loadPhoto: suspend () -> ByteArray) {
+        val category = _candidateCategory.value ?: return
+        if (_isPreparingCandidate.value) return
+        viewModelScope.launch {
+            _isPreparingCandidate.value = true
+            runCatching { loadPhoto() }
+                .onSuccess { bytes ->
+                    val name = _garmentDesc.value.ifBlank { category.label }
+                    val candidate = CandidateGarment(bytes, category, name, CandidateOrigin.FITTING)
+                    outfitHandoff.put(OutfitTryOnStart(pieces = emptyList(), situation = null, candidate = candidate))
+                    _openOutfitTryOn.value = true
+                }
+                .onFailure { _errorMessage.value = it.message ?: MSG_GARMENT_UNREADABLE }
+            _isPreparingCandidate.value = false
+        }
+    }
+
+    fun onOutfitTryOnOpened() {
+        _openOutfitTryOn.value = false
+    }
 
     /** FR-18: puts a photo handed over from the purchase check result into the garment slot. */
     fun takeHandedOffGarment() {
@@ -159,16 +220,20 @@ class FittingViewModel @Inject constructor(
         viewModelScope.launch {
             _isExtracting.value = true
             productPageRepository.fetchProductPage(url)
-                .onSuccess { page ->
-                    _product.value = page
-                    // 첫 후보(대개 og:image 대표 사진)를 기본 선택
-                    _garment.value = GarmentSource.Remote(page.imageUrls.first())
-                    _garmentDesc.value = page.title.orEmpty()
-                    _result.value = null
-                }
+                .onSuccess(::showProduct)
                 .onFailure { _errorMessage.value = it.message ?: "상품 정보를 불러오지 못했어요." }
             _isExtracting.value = false
         }
+    }
+
+    internal fun showProduct(page: ProductPage) {
+        _product.value = page
+        // 첫 후보(대개 og:image 대표 사진)를 기본 선택
+        _garment.value = GarmentSource.Remote(page.imageUrls.first())
+        _garmentDesc.value = page.title.orEmpty()
+        // FR-49: '이 옷은' preselected from the title words
+        _candidateCategory.value = CandidateKind.fromTitle(page.title)
+        _result.value = null
     }
 
     fun tryOn(context: Context) {
@@ -225,5 +290,6 @@ class FittingViewModel @Inject constructor(
     private companion object {
         const val HTTP_FORBIDDEN = 403
         const val HTTP_TOO_MANY = 429
+        const val MSG_GARMENT_UNREADABLE = "옷 사진을 읽지 못했어요. 다른 사진을 골라 주세요."
     }
 }

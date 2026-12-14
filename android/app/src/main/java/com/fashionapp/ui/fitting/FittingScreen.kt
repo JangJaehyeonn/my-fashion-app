@@ -69,6 +69,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import com.fashionapp.ui.theme.WearonShapes
+import androidx.compose.foundation.shape.CircleShape
+import com.fashionapp.data.model.ClothesCategory
 
 @Composable
 fun FittingScreen(viewModel: FittingViewModel = hiltViewModel(), onPickOutfit: () -> Unit = {}) {
@@ -83,7 +85,17 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel(), onPickOutfit: (
     val result by viewModel.result.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val remainingThisWeek by viewModel.remainingThisWeek.collectAsState()
+    val candidateCategory by viewModel.candidateCategory.collectAsState()
+    val isPreparingCandidate by viewModel.isPreparingCandidate.collectAsState()
+    val openOutfitTryOn by viewModel.openOutfitTryOn.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(openOutfitTryOn) {
+        if (openOutfitTryOn) {
+            viewModel.onOutfitTryOnOpened()
+            onPickOutfit()
+        }
+    }
 
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -256,6 +268,29 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel(), onPickOutfit: (
                 }
             }
 
+            // FR-49: wear this garment with my own clothes (avatar or photo, on the outfit picking screen)
+            if (garment != null) {
+                Spacer(Modifier.height(16.dp))
+                CandidateKindChips(selected = candidateCategory, onSelect = viewModel::selectCandidateCategory)
+                Spacer(Modifier.height(10.dp))
+                val canWearWithMine = candidateCategory != null && !isPreparingCandidate
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(WearonShapes.Card)
+                        .background(if (canWearWithMine) WearonColors.Ink else WearonColors.Line)
+                        .clickable(enabled = canWearWithMine) { viewModel.tryOnWithMyClothes(context) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isPreparingCandidate) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                    } else {
+                        Text(FittingCopy.WEAR_WITH_MINE, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                }
+            }
+
             // 2. 옷 사진 + 전신 사진을 나란히 — 무엇이 채워졌고 무엇이 비었는지 한눈에
             Spacer(Modifier.height(28.dp))
             SectionLabel("피팅 사진")
@@ -296,19 +331,26 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel(), onPickOutfit: (
             Spacer(Modifier.height(24.dp))
             // FR-37: 0 fittings left this week → disabled
             val canTryOn = FittingCopy.canStart(isProcessing, garment != null, personImageUri != null, remainingThisWeek)
+            // FR-49: the single-piece fitting is the secondary (outlined) button now
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(WearonShapes.Card)
-                    .background(if (canTryOn) WearonColors.Ink else WearonColors.Line)
+                    .border(1.dp, if (canTryOn) WearonColors.Ink else WearonColors.Line, WearonShapes.Card)
+                    .background(WearonColors.White)
                     .clickable(enabled = canTryOn) { viewModel.requestTryOn(context) },
                 contentAlignment = Alignment.Center
             ) {
                 if (isProcessing) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
                 } else {
-                    Text("가상 피팅 시작", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Text(
+                        FittingCopy.SINGLE_PIECE,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (canTryOn) WearonColors.Ink else WearonColors.SubText
+                    )
                 }
             }
             remainingThisWeek?.let { remaining ->
@@ -340,6 +382,35 @@ fun FittingScreen(viewModel: FittingViewModel = hiltViewModel(), onPickOutfit: (
                         .fillMaxWidth()
                         .clip(WearonShapes.Card)
                         .background(WearonColors.Beige)
+                )
+            }
+        }
+    }
+}
+
+/** FR-49 "이 옷은" + 아우터·상의·하의·신발 chips (44dp). */
+@Composable
+private fun CandidateKindChips(selected: ClothesCategory?, onSelect: (ClothesCategory) -> Unit) {
+    Text(FittingCopy.KIND_LABEL, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        CandidateKind.CHOICES.forEach { kind ->
+            val isSelected = kind == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(CircleShape)
+                    .background(if (isSelected) WearonColors.Ink else WearonColors.White)
+                    .border(1.dp, if (isSelected) WearonColors.Ink else WearonColors.Line, CircleShape)
+                    .clickable { onSelect(kind) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    kind.label,
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) Color.White else WearonColors.Ink
                 )
             }
         }

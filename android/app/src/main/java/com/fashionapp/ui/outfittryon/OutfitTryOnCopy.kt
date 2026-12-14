@@ -50,6 +50,16 @@ object OutfitTryOnCopy {
     const val AVATAR_RESULT_NOTICE = "아바타에 입혀 본 모습이에요. 실제 핏·색과 다를 수 있어요."
     const val PHOTO_SOURCE_HINT = "거울 셀카도 돼요. 몸 전체가 나오게 찍어 주세요."
 
+    // ---- FR-49 살까 말까 옷 섞어 입혀보기 ----
+
+    const val CANDIDATE_TITLE = "이 옷이랑 같이 입혀보기"
+    const val CANDIDATE_SUBTITLE = "고민 중인 옷에 내 옷을 맞춰 봐요"
+    const val CANDIDATE_BADGE = "살까 고민 중"
+    const val CANDIDATE_REMOVE = "빼기"
+    const val CANDIDATE_CLEANING = "사진 다듬는 중"
+    const val PREFILLED_HINT = "이 옷으로 생기는 코디로 채워 뒀어요 · 바꿀 수 있어요"
+    const val BUY_LINK = "이 코디가 마음에 들면 → 살래요"
+
     /** Home card line under the buttons without an avatar: "이번 주 내 사진 입어보기 N / 3회 남음". */
     fun weeklyLine(remaining: Int): String = "이번 주 내 사진 입어보기 $remaining / ${WEEKLY_LIMIT}회 남음"
 
