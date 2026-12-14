@@ -7,9 +7,12 @@ import com.fashionapp.data.model.PurchaseAttributesRequest
 import com.fashionapp.data.model.PurchaseOutfit
 import com.fashionapp.data.model.PurchaseVerdict
 import com.fashionapp.data.model.SimilarClothes
+import com.fashionapp.data.model.PurchaseItem
+import com.fashionapp.data.repository.CandidateOrigin
 import com.fashionapp.data.repository.ClosetChanges
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.FittingGarmentHandoff
+import com.fashionapp.data.repository.OutfitTryOnHandoff
 import com.fashionapp.data.repository.PurchaseCheckRepository
 import com.fashionapp.data.repository.ResultShareReporter
 import com.fashionapp.ui.navigation.FakeEventApi
@@ -58,8 +61,11 @@ class PurchaseResultViewModelTest {
         ClothesRepository(clothesApi),
         closetChanges,
         handoff,
-        ResultShareReporter(eventApi)
+        ResultShareReporter(eventApi),
+        outfitHandoff
     )
+
+    private val outfitHandoff = OutfitTryOnHandoff()
 
     private fun TestScope.onResult(): PurchaseCheckViewModel {
         val vm = viewModel()
@@ -252,21 +258,60 @@ class PurchaseResultViewModelTest {
         assertEquals(PurchaseErrors.MSG_EXPIRED, state.errorMessage)
     }
 
-    // ---- 입어보기 ----
+    // ---- 입혀보기 (FR-49) ----
 
     @Test
-    fun `try on hands this photo to the fitting screen`() = runTest(dispatcher) {
+    fun `try on button reads 입혀보기`() {
+        assertEquals("입혀보기", PurchaseCheckViewModel.TRY_ON_LABEL)
+    }
+
+    @Test
+    fun `try on hands the photo as the candidate with the representative combo to outfit picking`() = runTest(dispatcher) {
+        // the judged piece is an outer; outfits[0] is my knit + slacks
+        api.result = sampleResult().copy(
+            item = PurchaseItem(ClothesCategory.OUTER, "검정", "울 코트", null, null, null, null),
+            outfits = listOf(PurchaseOutfit(listOf("c1", "c2", "missing"), "출근"), PurchaseOutfit(listOf("c2"), null))
+        )
+        val vm = onResult()
+        vm.tryOn()
+        assertTrue(vm.state.value.openOutfitTryOn)
+        assertFalse(vm.state.value.openFitting)
+        assertNull(handoff.take())
+
+        val start = outfitHandoff.take()!!
+        assertEquals(listOf("c1", "c2"), start.pieces.map { it.id })
+        val candidate = start.candidate!!
+        assertEquals(ClothesCategory.OUTER, candidate.category)
+        assertEquals("울 코트", candidate.name)
+        assertEquals(CandidateOrigin.PURCHASE_CHECK, candidate.origin)
+        assertArrayEquals(FakeCompressor.compressed(original), candidate.photo)
+
+        vm.onFittingOpened()
+        assertFalse(vm.state.value.openOutfitTryOn)
+    }
+
+    @Test
+    fun `try on without a representative combo leaves the other slots empty`() = runTest(dispatcher) {
+        api.result = sampleResult().copy(outfits = emptyList())
+        val vm = onResult()
+        vm.tryOn()
+
+        val start = outfitHandoff.take()!!
+        assertTrue(start.pieces.isEmpty())
+        assertEquals(ClothesCategory.TOP, start.candidate?.category)
+    }
+
+    @Test
+    fun `a kind that cannot be worn keeps the single piece fitting`() = runTest(dispatcher) {
+        api.result = sampleResult().copy(item = PurchaseItem(ClothesCategory.ETC, null, "가방", null, null, null, null))
         val vm = onResult()
         vm.tryOn()
         assertTrue(vm.state.value.openFitting)
+        assertNull(outfitHandoff.take())
 
         val handed = handoff.take()!!
         assertArrayEquals(FakeCompressor.compressed(original), handed.jpeg)
-        assertEquals("울 니트", handed.description)
-        assertNull(handoff.take())
-
-        vm.onFittingOpened()
-        assertFalse(vm.state.value.openFitting)
+        assertEquals("가방", handed.description)
     }
 
     // ---- error messages ----

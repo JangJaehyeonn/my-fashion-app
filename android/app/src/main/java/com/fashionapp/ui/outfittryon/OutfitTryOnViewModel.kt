@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.api.httpStatus
 import com.fashionapp.data.api.serverMessage
+import com.fashionapp.data.image.UploadImageCompressor
+import com.fashionapp.data.image.UploadPhoto
 import com.fashionapp.data.image.VtonUploadParts
 import com.fashionapp.data.model.Clothes
 import com.fashionapp.data.model.ClothesCategory
@@ -13,6 +15,8 @@ import com.fashionapp.data.model.Situation
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.AuthRepository
 import com.fashionapp.data.repository.AvatarRepository
+import com.fashionapp.data.repository.CandidateGarment
+import com.fashionapp.data.repository.CandidateOrigin
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OutfitTryOnHandoff
 import com.fashionapp.data.repository.VtonRepository
@@ -81,7 +85,11 @@ data class OutfitTryOnState(
     /** The screen should draw the outfit board and call [OutfitTryOnViewModel.tryOnWithAvatar]. */
     val avatarRequested: Boolean = false,
     /** How [result] was made. */
-    val resultMode: TryOnMode? = null
+    val resultMode: TryOnMode? = null,
+    /** FR-49: where the candidate piece came from; null when trying on closet pieces only. */
+    val candidateOrigin: CandidateOrigin? = null,
+    /** FR-49: the other slots were filled with the purchase check's representative combo. */
+    val prefilledFromCombo: Boolean = false
 ) {
     /** With an avatar, trying on goes to the avatar; otherwise to the user's photo. */
     val activeMode: TryOnMode get() = if (hasAvatar == true) TryOnMode.AVATAR else TryOnMode.PHOTO
@@ -90,7 +98,19 @@ data class OutfitTryOnState(
     fun remainingFor(mode: TryOnMode): Int? =
         if (mode == TryOnMode.AVATAR) avatarRemainingThisWeek else remainingThisWeek
 
-    val canStart: Boolean get() = OutfitTryOnCopy.canStart(selection.count, isProcessing, remainingFor(activeMode))
+    /** FR-49: the candidate photo is being cleaned ("사진 다듬는 중"); fitting waits for it. */
+    val isCleaningCandidate: Boolean get() = !selection.isReady
+
+    val canStart: Boolean
+        get() = selection.isReady && OutfitTryOnCopy.canStart(selection.count, isProcessing, remainingFor(activeMode))
+
+    /** FR-49: "이 옷이랑 같이 입혀보기" with a candidate, otherwise "입혀볼 옷 고르기". */
+    val title: String get() = if (candidateOrigin != null) OutfitTryOnCopy.CANDIDATE_TITLE else OutfitTryOnCopy.PICK_TITLE
+    val subtitle: String
+        get() = if (candidateOrigin != null) OutfitTryOnCopy.CANDIDATE_SUBTITLE else OutfitTryOnCopy.PICK_SUBTITLE
+
+    /** FR-49: "이 코디가 마음에 들면 → 살래요" under a result that came from the purchase check. */
+    val showBuyLink: Boolean get() = candidateOrigin == CandidateOrigin.PURCHASE_CHECK
 
     /** The weekly line under the start button, for the mode the button uses. */
     val weeklyLine: String?
@@ -118,7 +138,8 @@ class OutfitTryOnViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val handoff: OutfitTryOnHandoff,
     private val uploadParts: VtonUploadParts,
-    private val avatarRepository: AvatarRepository
+    private val avatarRepository: AvatarRepository,
+    private val photoCompressor: UploadImageCompressor
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(OutfitTryOnState())
@@ -140,9 +161,20 @@ class OutfitTryOnViewModel @Inject constructor(
         if (started) return
         started = true
         val look = handoff.take()
+        val candidate = look?.candidate
         look?.let { start ->
-            _state.update { it.copy(selection = OutfitSelection.of(start.pieces), situation = start.situation) }
+            val piece = candidate?.let { CandidatePiece(it.category, it.name, photo = null) }
+            val selection = OutfitSelection.of(start.pieces, piece)
+            _state.update {
+                it.copy(
+                    selection = selection,
+                    situation = start.situation,
+                    candidateOrigin = candidate?.origin,
+                    prefilledFromCombo = candidate?.origin == CandidateOrigin.PURCHASE_CHECK && selection.pieces.isNotEmpty()
+                )
+            }
         }
+        candidate?.let(::cleanCandidate)
         loadCloset()
         refreshQuota()
         viewModelScope.launch {
@@ -150,7 +182,20 @@ class OutfitTryOnViewModel @Inject constructor(
                 _state.update { it.copy(hasConsent = profile.vtonConsentAt != null) }
             }
             loadAvatar()
-            if (look != null) requestTryOn()
+            // FR-49: a candidate opens the picking step so the other slots can be changed first
+            if (look != null && candidate == null) requestTryOn()
+        }
+    }
+
+    /**
+     * FR-49: FR-44 step 1 on the device (background off, crop, color fix). The cleaned photo goes on the board and
+     * up as extraGarment; when cleanup fails (or the photo cannot be decoded) the original is used.
+     */
+    private fun cleanCandidate(candidate: CandidateGarment) {
+        viewModelScope.launch {
+            val photo = runCatching { photoCompressor.prepareChoices(candidate.photo).pick(useCleaned = true) }
+                .getOrElse { UploadPhoto(candidate.photo, UploadPhoto.MIME_JPEG) }
+            _state.update { it.copy(selection = it.selection.withCandidatePhoto(photo)) }
         }
     }
 
@@ -191,7 +236,7 @@ class OutfitTryOnViewModel @Inject constructor(
     fun requestTryOn() {
         val current = _state.value
         when {
-            current.selection.isEmpty || current.isProcessing -> Unit
+            current.selection.isEmpty || !current.selection.isReady || current.isProcessing -> Unit
             current.hasAvatar != true -> _state.update { it.copy(showAvatarChoice = true) }
             current.avatarRemainingThisWeek == 0 -> _state.update { it.copy(message = FittingCopy.MSG_WEEKLY_LIMIT) }
             else -> _state.update { it.copy(avatarRequested = true, showAvatarChoice = false) }
@@ -245,7 +290,7 @@ class OutfitTryOnViewModel @Inject constructor(
         _state.update { it.copy(showAvatarChoice = false) }
         val current = _state.value
         when {
-            current.selection.isEmpty || current.isProcessing -> Unit
+            current.selection.isEmpty || !current.selection.isReady || current.isProcessing -> Unit
             current.remainingThisWeek == 0 -> _state.update { it.copy(message = FittingCopy.MSG_WEEKLY_LIMIT) }
             else -> _state.update { it.copy(showPhotoSource = true) }
         }
@@ -344,10 +389,10 @@ class OutfitTryOnViewModel @Inject constructor(
 
     private fun submit(fitting: PendingFitting) {
         val selection = _state.value.selection
-        if (selection.isEmpty) return
+        if (selection.isEmpty || !selection.isReady) return
         viewModelScope.launch {
             _state.update { it.copy(isProcessing = true) }
-            runCatching { send(fitting, selection.ids) }
+            runCatching { send(fitting, selection) }
                 .onSuccess { result ->
                     pendingFitting = null
                     _state.update {
@@ -364,12 +409,14 @@ class OutfitTryOnViewModel @Inject constructor(
         }
     }
 
-    private suspend fun send(fitting: PendingFitting, ids: List<String>): VtonResult = when (fitting) {
+    // FR-49: the candidate (drawn on the board too) goes along as extraGarment + extraCategory
+    private suspend fun send(fitting: PendingFitting, selection: OutfitSelection): VtonResult = when (fitting) {
         is PendingFitting.Photo -> {
             val parts = fitting.buildParts()
-            vtonRepository.tryOnOutfit(parts.person, parts.boardPng, ids).getOrThrow()
+            vtonRepository.tryOnOutfit(parts.person, parts.boardPng, selection.ids, selection.extra).getOrThrow()
         }
-        is PendingFitting.Avatar -> vtonRepository.tryOnAvatarOutfit(fitting.buildBoard(), ids).getOrThrow()
+        is PendingFitting.Avatar ->
+            vtonRepository.tryOnAvatarOutfit(fitting.buildBoard(), selection.ids, selection.extra).getOrThrow()
     }
 
     private fun onFailure(e: Throwable, mode: TryOnMode) {

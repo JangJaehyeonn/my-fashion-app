@@ -28,6 +28,11 @@ object FittingCopy {
     const val REVOKE_BODY =
         "철회하면 가상 피팅을 쓸 때 다시 동의해야 해요. 이미 Google(Gemini API, 미국)로 보낸 사진에는 영향이 없어요."
 
+    // FR-49 fitting screen buttons
+    const val KIND_LABEL = "이 옷은"
+    const val WEAR_WITH_MINE = "내 옷이랑 같이 입혀보기"
+    const val SINGLE_PIECE = "내 사진에 이 옷만 입혀보기"
+
     fun remainingLabel(remaining: Int): String = "이번 주 남은 피팅 ${remaining}회"
 
     /** Start is disabled while processing, without both photos, or when no fitting is left this week (null = unknown). */

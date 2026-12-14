@@ -264,6 +264,7 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                     )
                 }
                 composable(Route.FITTING) {
+                    // FR-49 '내 옷이랑 같이 입혀보기' opens the same picking screen with the candidate handed over
                     FittingScreen(onPickOutfit = { navController.navigate(Route.OUTFIT_TRY_ON) { launchSingleTop = true } })
                 }
                 composable(Route.OUTFIT_TRY_ON) { entry ->
@@ -322,7 +323,9 @@ fun AppNavigation(mainViewModel: MainViewModel) {
                             }
                         },
                         // FR-18 입어보기: the result stays below, so back returns to it
-                        onOpenFitting = { navController.navigate(Route.FITTING) { launchSingleTop = true } }
+                        onOpenFitting = { navController.navigate(Route.FITTING) { launchSingleTop = true } },
+                        // FR-49 입혀보기: the same, so '살래요' is one back away
+                        onOpenOutfitTryOn = { navController.navigate(Route.OUTFIT_TRY_ON) { launchSingleTop = true } }
                     )
                 }
                 composable(

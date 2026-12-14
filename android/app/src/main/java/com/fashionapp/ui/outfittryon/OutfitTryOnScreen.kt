@@ -220,6 +220,8 @@ fun OutfitTryOnScreen(
                     state = state,
                     onRetry = viewModel::retry,
                     onOwnPhoto = viewModel::requestPhoto,
+                    // FR-49: back to the purchase check result, which is right below this screen
+                    onBuyLink = onBack,
                     onShare = {
                         state.result?.let { result ->
                             shareViewModel.openTryOn(state.resultPieces, result.resultImageUrl, state.situation)
@@ -240,25 +242,39 @@ private fun PickView(state: OutfitTryOnState, viewModel: OutfitTryOnViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 32.dp)
     ) {
-        Text(OutfitTryOnCopy.PICK_TITLE, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+        Text(state.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
         Spacer(Modifier.height(4.dp))
-        Text(OutfitTryOnCopy.PICK_SUBTITLE, fontSize = 13.sp, color = WearonColors.SubText)
+        Text(state.subtitle, fontSize = 13.sp, color = WearonColors.SubText)
         Spacer(Modifier.height(20.dp))
 
         if (state.closetFailed && state.closet.isEmpty()) {
             LoadFailedNotice(OutfitTryOnCopy.MSG_CLOSET_FAILED, onRetry = viewModel::loadCloset)
             Spacer(Modifier.height(16.dp))
         }
+        if (state.prefilledFromCombo) {
+            Text(OutfitTryOnCopy.PREFILLED_HINT, fontSize = 12.sp, color = WearonColors.SubText)
+            Spacer(Modifier.height(8.dp))
+        }
 
         OutfitSelection.SLOTS.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { slot ->
-                    SlotCard(
-                        slot = slot,
-                        clothes = state.selection[slot],
-                        onClick = { viewModel.openSlot(slot) },
-                        modifier = Modifier.weight(1f)
-                    )
+                    val candidate = state.selection.candidate?.takeIf { it.category == slot }
+                    if (candidate != null) {
+                        CandidateSlotCard(
+                            slot = slot,
+                            candidate = candidate,
+                            onRemove = { viewModel.removeSlot(slot) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        SlotCard(
+                            slot = slot,
+                            clothes = state.selection[slot],
+                            onClick = { viewModel.openSlot(slot) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -337,6 +353,70 @@ private fun SlotCard(slot: ClothesCategory, clothes: Clothes?, onClick: () -> Un
                 Spacer(Modifier.height(4.dp))
                 Text(OutfitTryOnCopy.SLOT_OPTIONAL, fontSize = 12.sp, color = WearonColors.SubText)
             }
+        }
+    }
+}
+
+/**
+ * FR-49 candidate slot: pink 2dp border, cleaned photo, "살까 고민 중" badge top left and "빼기" top right (no change).
+ * While the photo is cleaned: a small spinner and "사진 다듬는 중".
+ */
+@Composable
+private fun CandidateSlotCard(
+    slot: ClothesCategory,
+    candidate: CandidatePiece,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier
+            .aspectRatio(3f / 4f)
+            .clip(WearonShapes.Card)
+            .background(WearonColors.White)
+            .border(2.dp, WearonColors.CandidatePink, WearonShapes.Card)
+    ) {
+        Column(Modifier.fillMaxSize().padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(30.dp))
+            val photo = candidate.photo
+            if (photo == null) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = WearonColors.CandidatePink)
+                    Spacer(Modifier.height(6.dp))
+                    Text(OutfitTryOnCopy.CANDIDATE_CLEANING, fontSize = 12.sp, color = WearonColors.SubText)
+                }
+            } else {
+                AsyncImage(
+                    model = photo.bytes,
+                    contentDescription = "${slot.label}: ${candidate.name} (${OutfitTryOnCopy.CANDIDATE_BADGE})",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.weight(1f).fillMaxWidth().clip(WearonShapes.Image).background(WearonColors.Beige)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(candidate.name, fontSize = 12.sp, color = WearonColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(
+            OutfitTryOnCopy.CANDIDATE_BADGE,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = WearonColors.White,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(8.dp)
+                .clip(WearonShapes.Image)
+                .background(WearonColors.CandidatePink)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+        TextButton(
+            onClick = onRemove,
+            modifier = Modifier.align(Alignment.TopEnd).heightIn(min = 44.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp)
+        ) {
+            Text(OutfitTryOnCopy.CANDIDATE_REMOVE, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.CandidatePink)
         }
     }
 }
@@ -464,7 +544,13 @@ private fun ProcessingView() {
 }
 
 @Composable
-private fun ResultView(state: OutfitTryOnState, onRetry: () -> Unit, onOwnPhoto: () -> Unit, onShare: () -> Unit) {
+private fun ResultView(
+    state: OutfitTryOnState,
+    onRetry: () -> Unit,
+    onOwnPhoto: () -> Unit,
+    onBuyLink: () -> Unit,
+    onShare: () -> Unit
+) {
     val result = state.result ?: return
     val mode = state.resultMode ?: TryOnMode.PHOTO
     val remaining = state.remainingFor(mode)
@@ -485,7 +571,12 @@ private fun ResultView(state: OutfitTryOnState, onRetry: () -> Unit, onOwnPhoto:
         Spacer(Modifier.height(16.dp))
         Text(OutfitTryOnCopy.RESULT_WORN, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
         Spacer(Modifier.height(8.dp))
-        OutfitNameChips(state.resultPieces)
+        OutfitNameChips(state.resultPieces, candidateKey = OutfitSelection.CANDIDATE_KEY)
+        if (state.showBuyLink) {
+            TextButton(onClick = onBuyLink, modifier = Modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(0.dp)) {
+                Text(OutfitTryOnCopy.BUY_LINK, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.CandidatePink)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Text(
             if (mode == TryOnMode.AVATAR) OutfitTryOnCopy.AVATAR_RESULT_NOTICE else OutfitTryOnCopy.RESULT_NOTICE,

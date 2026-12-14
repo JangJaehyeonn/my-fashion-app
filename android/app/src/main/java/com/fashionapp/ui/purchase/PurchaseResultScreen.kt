@@ -297,7 +297,7 @@ private fun DecisionBar(
             shape = WearonShapes.Card,
             colors = outlined,
             modifier = Modifier.weight(1f).heightIn(min = 52.dp)
-        ) { Text("입어보기", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        ) { Text(PurchaseCheckViewModel.TRY_ON_LABEL, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         GradientButton(
             onClick = onBuy,
             enabled = state.canDecide,

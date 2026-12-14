@@ -87,6 +87,7 @@ private val FaintGray = WearonColors.SubText
 fun PurchaseCheckScreen(
     onClose: () -> Unit,
     onOpenFitting: () -> Unit,
+    onOpenOutfitTryOn: () -> Unit = {},
     viewModel: PurchaseCheckViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -99,6 +100,12 @@ fun PurchaseCheckScreen(
         if (state.openFitting) {
             viewModel.onFittingOpened()
             onOpenFitting()
+        }
+    }
+    LaunchedEffect(state.openOutfitTryOn) {
+        if (state.openOutfitTryOn) {
+            viewModel.onFittingOpened()
+            onOpenOutfitTryOn()
         }
     }
 
