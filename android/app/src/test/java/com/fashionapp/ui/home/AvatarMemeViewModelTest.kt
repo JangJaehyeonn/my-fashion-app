@@ -272,7 +272,7 @@ class AvatarMemeViewModelTest {
             listOf(ShareCardCreatedRequest("AVATAR_WEEK", "STORY", 3), ShareCardCreatedRequest("AVATAR_SITUATION", "FEED", null)),
             eventApi.shareCards
         )
-        val forbidden = listOf(
+        val forbidden = listOfNotNull(
             "${sampleAvatar.heightCm}", "${sampleAvatar.weightKg}", "cm", "kg", sampleAvatar.bodyDescription,
             "테스터", "서울", "강남"
         )
