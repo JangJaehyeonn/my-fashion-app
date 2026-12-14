@@ -51,9 +51,54 @@ enum class ClosetBody {
     GRID
 }
 
+/**
+ * FR-42 (#166): full-width items above the clothes cards inside the one closet grid.
+ * Only the title row stays fixed; everything listed here scrolls with the cards.
+ */
+enum class ClosetHeaderItem {
+    SAMPLE_NOTICE,
+    SUMMARY,
+    COMBO_HINT,
+    NEXT_BEST,
+    CHIPS,
+    SORT,
+    REGISTER_PROGRESS,
+    /** Spinner, load failure or empty closet message; shown instead of the cards. */
+    BODY_STATE
+}
+
 object ClosetList {
 
     const val MSG_LOAD_FAILED = "옷장을 불러오지 못했어요"
+
+    /** FR-42 (#166): the grid's full-width items in display order; the cards follow them. */
+    fun headerItems(
+        hasSampleNotice: Boolean,
+        hasComboHint: Boolean,
+        hasNextBest: Boolean,
+        isRegistering: Boolean,
+        body: ClosetBody
+    ): List<ClosetHeaderItem> = buildList {
+        if (hasSampleNotice) add(ClosetHeaderItem.SAMPLE_NOTICE)
+        add(ClosetHeaderItem.SUMMARY)
+        if (hasComboHint) add(ClosetHeaderItem.COMBO_HINT)
+        // the next-best card only sits on top of a loaded closet grid
+        if (hasNextBest && body == ClosetBody.GRID) add(ClosetHeaderItem.NEXT_BEST)
+        add(ClosetHeaderItem.CHIPS)
+        add(ClosetHeaderItem.SORT)
+        if (isRegistering) add(ClosetHeaderItem.REGISTER_PROGRESS)
+        if (body != ClosetBody.GRID) add(ClosetHeaderItem.BODY_STATE)
+    }
+
+    /**
+     * FR-42 (#166): after a filter or sort change the list goes back up to the chip row.
+     * Returns the item index to scroll to, or null when the chips are already below the top edge
+     * (the user is still looking at the header, so nothing moves).
+     */
+    fun scrollTargetOnViewChange(headers: List<ClosetHeaderItem>, firstVisibleIndex: Int): Int? {
+        val chipIndex = headers.indexOf(ClosetHeaderItem.CHIPS)
+        return if (chipIndex >= 0 && firstVisibleIndex >= chipIndex) chipIndex else null
+    }
 
     /**
      * FR-19: a failed or unfinished load is never shown as an empty closet.

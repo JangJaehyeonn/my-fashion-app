@@ -26,7 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
@@ -123,11 +124,20 @@ fun ClosetScreen(
     // FR-19: back to the first row when the filter or sort changes; data refreshes keep the position.
     // The handled version is saved so coming back from the detail screen does not jump to the top.
     val gridState = rememberLazyGridState()
+    val headers = ClosetList.headerItems(
+        hasSampleNotice = sampleNotice != null,
+        hasComboHint = comboHint != null,
+        hasNextBest = nextBestRows.isNotEmpty(),
+        isRegistering = isRegistering,
+        body = body
+    )
     var handledScrollVersion by rememberSaveable { mutableIntStateOf(grid.scrollToTopVersion) }
     LaunchedEffect(grid.scrollToTopVersion) {
         if (grid.scrollToTopVersion != handledScrollVersion) {
             handledScrollVersion = grid.scrollToTopVersion
-            gridState.scrollToItem(0)
+            // FR-42 (#166): back up to the chip row, which now scrolls with the cards
+            ClosetList.scrollTargetOnViewChange(headers, gridState.firstVisibleItemIndex)
+                ?.let { gridState.scrollToItem(it) }
         }
     }
 
@@ -234,97 +244,69 @@ fun ClosetScreen(
                 }
             }
 
-            sampleNotice?.let { notice ->
-                SampleNoticeRow(notice = notice, isDeleting = isDeletingSamples, onDelete = viewModel::deleteSamples)
-            }
-            Spacer(Modifier.height(14.dp))
-            SummaryRow(summary = summary, onUnwornClick = viewModel::showUnworn)
-            // FR-39: why the closet makes no combo; tapping opens the register menu
-            comboHint?.let { hint ->
-                ComboHintRow(text = hint, onClick = { if (!isRegistering) showAddMenu = true })
-            }
-            // FR-42: the kinds worth registering next; a row opens the register menu
-            if (nextBestRows.isNotEmpty() && body == ClosetBody.GRID) {
-                NextBestCard(rows = nextBestRows, onRowClick = { if (!isRegistering) showAddMenu = true })
-            }
-            Spacer(Modifier.height(12.dp))
-            CategoryChips(
-                selected = selectedCategory,
-                counts = counts,
-                onSelect = viewModel::selectCategory,
-                laundryCount = laundryCount,
-                laundryOnly = laundryOnly,
-                onLaundry = viewModel::showLaundry
-            )
-            SortRow(count = clothes.size, selected = sort, onSelect = viewModel::selectSort)
-
-            registerProgress?.let { progress ->
-                val stageLabel = when (progress.stage) {
-                    RegisterStage.DOWNLOADING -> "상품 이미지를 가져오는 중…"
-                    RegisterStage.COMPRESSING -> "사진을 최적화하는 중…"
-                    RegisterStage.UPLOADING -> "업로드 중 ${progress.uploadPercent}%"
-                    RegisterStage.ANALYZING -> "AI가 옷을 분류하는 중…"
-                }
-                // 여러 장일 때만 "3/5 ·" 앞붙임
-                val label = if (progress.total > 1) "${progress.current}/${progress.total} · $stageLabel" else stageLabel
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth()
-                        .clip(WearonShapes.Card)
-                        .background(WearonColors.Beige)
-                        .padding(14.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
-                        Spacer(Modifier.width(12.dp))
-                        Text(label, fontSize = 13.sp, color = WearonColors.Ink)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    val barModifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
-                    if (progress.stage == RegisterStage.ANALYZING) {
-                        // 서버가 AI 분류하는 동안은 끝을 알 수 없으므로 불확정 바
-                        LinearProgressIndicator(modifier = barModifier, color = WearonColors.Ink, trackColor = WearonColors.White)
-                    } else {
-                        // 앞서 끝낸 장수 + 지금 장의 압축/업로드 진행분(전체의 절반까지, 나머지 절반은 AI 분류)
-                        val within = if (progress.stage == RegisterStage.UPLOADING) 0.05f + 0.45f * progress.uploadPercent / 100f else 0.02f
-                        LinearProgressIndicator(
-                            progress = { ((progress.current - 1) + within) / progress.total },
-                            modifier = barModifier,
-                            color = WearonColors.Ink,
-                            trackColor = WearonColors.White
-                        )
+            // FR-42 (#166): only the title row is fixed; the header items scroll with the cards in one grid
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                state = gridState,
+                // 좌우 여백과 간격을 줄여 사진을 최대한 크게 (쇼핑몰 상품 그리드 느낌)
+                contentPadding = PaddingValues(bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                headers.forEach { header ->
+                    item(key = header, span = { GridItemSpan(maxLineSpan) }, contentType = header) {
+                        when (header) {
+                            ClosetHeaderItem.SAMPLE_NOTICE -> sampleNotice?.let { notice ->
+                                SampleNoticeRow(notice = notice, isDeleting = isDeletingSamples, onDelete = viewModel::deleteSamples)
+                            }
+                            ClosetHeaderItem.SUMMARY -> Column {
+                                Spacer(Modifier.height(14.dp))
+                                SummaryRow(summary = summary, onUnwornClick = viewModel::showUnworn)
+                            }
+                            // FR-39: why the closet makes no combo; tapping opens the register menu
+                            ClosetHeaderItem.COMBO_HINT -> comboHint?.let { hint ->
+                                ComboHintRow(text = hint, onClick = { if (!isRegistering) showAddMenu = true })
+                            }
+                            // FR-42: the kinds worth registering next; a row opens the register menu
+                            ClosetHeaderItem.NEXT_BEST ->
+                                NextBestCard(rows = nextBestRows, onRowClick = { if (!isRegistering) showAddMenu = true })
+                            ClosetHeaderItem.CHIPS -> Column {
+                                Spacer(Modifier.height(12.dp))
+                                CategoryChips(
+                                    selected = selectedCategory,
+                                    counts = counts,
+                                    onSelect = viewModel::selectCategory,
+                                    laundryCount = laundryCount,
+                                    laundryOnly = laundryOnly,
+                                    onLaundry = viewModel::showLaundry
+                                )
+                            }
+                            ClosetHeaderItem.SORT -> Column {
+                                SortRow(count = clothes.size, selected = sort, onSelect = viewModel::selectSort)
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            ClosetHeaderItem.REGISTER_PROGRESS -> registerProgress?.let { RegisterProgressCard(it) }
+                            ClosetHeaderItem.BODY_STATE -> ClosetBodyState(
+                                body = body,
+                                isCreatingSample = isCreatingSample,
+                                onRetry = viewModel::retry,
+                                onCreateSample = viewModel::createSampleCloset
+                            )
+                        }
                     }
                 }
-            }
-
-            when (body) {
-                ClosetBody.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = WearonColors.BeigeDeep)
-                }
-                ClosetBody.FAILED -> ClosetLoadFailed(onRetry = viewModel::retry)
-                ClosetBody.EMPTY -> EmptyCloset(isFiltered = false) {
-                    // FR-39: the way to the sample closet after the onboarding was dismissed
-                    Spacer(Modifier.height(18.dp))
-                    SampleClosetButton(isCreating = isCreatingSample, onClick = viewModel::createSampleCloset)
-                }
-                ClosetBody.EMPTY_FILTERED -> EmptyCloset(isFiltered = true)
-                ClosetBody.GRID -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    state = gridState,
-                    // 좌우 여백과 간격을 줄여 사진을 최대한 크게 (쇼핑몰 상품 그리드 느낌)
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(clothes, key = { it.id }) { item ->
-                        ClothesCard(
-                            item,
-                            badge = ClosetList.badge(item, boughtIds, today),
-                            onClick = { onOpenClothes(item) },
-                            onDelete = { deleteTarget = item }
-                        )
+                if (body == ClosetBody.GRID) {
+                    itemsIndexed(clothes, key = { _, item -> item.id }) { index, item ->
+                        // 2 columns: outer side keeps the 16dp screen margin, rows are 18dp apart
+                        val margin = if (index % 2 == 0) Modifier.padding(start = 16.dp) else Modifier.padding(end = 16.dp)
+                        Box(margin.padding(bottom = 18.dp)) {
+                            ClothesCard(
+                                item,
+                                badge = ClosetList.badge(item, boughtIds, today),
+                                onClick = { onOpenClothes(item) },
+                                onDelete = { deleteTarget = item }
+                            )
+                        }
                     }
                 }
             }
@@ -401,11 +383,71 @@ internal fun Modifier.dashedBorder(color: Color): Modifier = drawWithContent {
     )
 }
 
+// Register progress card under the sort row (one card for single or multi-photo registration)
+@Composable
+private fun RegisterProgressCard(progress: RegisterProgress) {
+    val stageLabel = when (progress.stage) {
+        RegisterStage.DOWNLOADING -> "상품 이미지를 가져오는 중…"
+        RegisterStage.COMPRESSING -> "사진을 최적화하는 중…"
+        RegisterStage.UPLOADING -> "업로드 중 ${progress.uploadPercent}%"
+        RegisterStage.ANALYZING -> "AI가 옷을 분류하는 중…"
+    }
+    // 여러 장일 때만 "3/5 ·" 앞붙임
+    val label = if (progress.total > 1) "${progress.current}/${progress.total} · $stageLabel" else stageLabel
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .fillMaxWidth()
+            .clip(WearonShapes.Card)
+            .background(WearonColors.Beige)
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = WearonColors.Ink)
+            Spacer(Modifier.width(12.dp))
+            Text(label, fontSize = 13.sp, color = WearonColors.Ink)
+        }
+        Spacer(Modifier.height(10.dp))
+        val barModifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+        if (progress.stage == RegisterStage.ANALYZING) {
+            // 서버가 AI 분류하는 동안은 끝을 알 수 없으므로 불확정 바
+            LinearProgressIndicator(modifier = barModifier, color = WearonColors.Ink, trackColor = WearonColors.White)
+        } else {
+            // 앞서 끝낸 장수 + 지금 장의 압축/업로드 진행분(전체의 절반까지, 나머지 절반은 AI 분류)
+            val within = if (progress.stage == RegisterStage.UPLOADING) 0.05f + 0.45f * progress.uploadPercent / 100f else 0.02f
+            LinearProgressIndicator(
+                progress = { ((progress.current - 1) + within) / progress.total },
+                modifier = barModifier,
+                color = WearonColors.Ink,
+                trackColor = WearonColors.White
+            )
+        }
+    }
+}
+
+// FR-19 states shown in place of the cards, under the header items of the same scroll
+@Composable
+private fun ClosetBodyState(body: ClosetBody, isCreatingSample: Boolean, onRetry: () -> Unit, onCreateSample: () -> Unit) {
+    when (body) {
+        ClosetBody.LOADING -> Box(Modifier.fillMaxWidth().padding(vertical = 80.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = WearonColors.BeigeDeep)
+        }
+        ClosetBody.FAILED -> ClosetLoadFailed(onRetry = onRetry)
+        ClosetBody.EMPTY -> EmptyCloset(isFiltered = false) {
+            // FR-39: the way to the sample closet after the onboarding was dismissed
+            Spacer(Modifier.height(18.dp))
+            SampleClosetButton(isCreating = isCreatingSample, onClick = onCreateSample)
+        }
+        ClosetBody.EMPTY_FILTERED -> EmptyCloset(isFiltered = true)
+        ClosetBody.GRID -> Unit
+    }
+}
+
 // FR-19: the list could not be loaded; never shown as an empty closet
 @Composable
 private fun ClosetLoadFailed(onRetry: () -> Unit) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(40.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -425,7 +467,7 @@ private fun ClosetLoadFailed(onRetry: () -> Unit) {
 @Composable
 private fun EmptyCloset(isFiltered: Boolean, extra: @Composable () -> Unit = {}) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(40.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
