@@ -8,10 +8,10 @@ object OutfitTryOnCopy {
     /** FR-37 weekly limit, shown as "N / 3회". */
     const val WEEKLY_LIMIT = 3
 
-    const val ENTRY_BUTTON = "이 코디 입어보기"
-    const val PICK_FROM_CLOSET = "옷장에서 골라 입어보기"
+    const val ENTRY_BUTTON = "아바타에 입혀보기"
+    const val PICK_FROM_CLOSET = "옷장에서 골라 입혀보기"
 
-    const val PICK_TITLE = "입어볼 옷 고르기"
+    const val PICK_TITLE = "입혀볼 옷 고르기"
     const val PICK_SUBTITLE = "종류마다 1벌씩, 최대 4벌까지 골라요"
     const val PICK_NOTICE = "모자·가방은 아직 못 입혀요. 옷이 많을수록 AI가 빠뜨릴 수 있어서 4벌까지만 받아요."
     const val SLOT_CHANGE = "바꾸기"
@@ -50,14 +50,14 @@ object OutfitTryOnCopy {
     const val AVATAR_RESULT_NOTICE = "아바타에 입혀 본 모습이에요. 실제 핏·색과 다를 수 있어요."
     const val PHOTO_SOURCE_HINT = "거울 셀카도 돼요. 몸 전체가 나오게 찍어 주세요."
 
-    /** Home card line under the buttons: "이번 주 입어보기 N / 3회 남음". */
-    fun weeklyLine(remaining: Int): String = "이번 주 입어보기 $remaining / ${WEEKLY_LIMIT}회 남음"
+    /** Home card line under the buttons without an avatar: "이번 주 내 사진 입어보기 N / 3회 남음". */
+    fun weeklyLine(remaining: Int): String = "이번 주 내 사진 입어보기 $remaining / ${WEEKLY_LIMIT}회 남음"
 
-    /** FR-47: "이번 주 아바타 입어보기 N / 20회 남음" (avatarRemainingThisWeek). */
-    fun avatarWeeklyLine(remaining: Int): String = "이번 주 아바타 입어보기 $remaining / ${AVATAR_WEEKLY_LIMIT}회 남음"
+    /** FR-47: "이번 주 아바타 입혀보기 N / 20회 남음" (avatarRemainingThisWeek). */
+    fun avatarWeeklyLine(remaining: Int): String = "이번 주 아바타 입혀보기 $remaining / ${AVATAR_WEEKLY_LIMIT}회 남음"
 
-    /** "{N}벌 입어보기" */
-    fun startLabel(count: Int): String = "${count}벌 입어보기"
+    /** "{N}벌 입혀보기" */
+    fun startLabel(count: Int): String = "${count}벌 입혀보기"
 
     /** "+ {종류} 고르기" */
     fun slotPick(category: ClothesCategory): String = "+ ${category.label} 고르기"

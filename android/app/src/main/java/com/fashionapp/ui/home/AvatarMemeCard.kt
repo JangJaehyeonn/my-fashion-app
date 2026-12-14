@@ -41,7 +41,7 @@ object AvatarMemeFormatter {
         "아바타가 옷 갈아입는 중 ${(done + 1).coerceAtMost(total)} / $total"
 
     fun shortageText(remaining: Int): String =
-        "이번 주 아바타 입어보기가 ${remaining}회 남아 ${remaining}일만 만들 수 있어요"
+        "이번 주 아바타 입혀보기가 ${remaining}회 남아 ${remaining}일만 만들 수 있어요"
 
     /**
      * The avatar week card: each recorded day shows its avatar result ([photos], same order as the cells);

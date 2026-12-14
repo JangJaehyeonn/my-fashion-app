@@ -570,7 +570,7 @@ private fun LookPager(
             Column {
                 LookCardView(index = page, look = looks[page], onShare = { onShare(looks[page]) })
                 Spacer(Modifier.height(10.dp))
-                // FR-45: outlined "오늘 이거 입었어요" | filled "이 코디 입어보기", then this week's count on the right
+                // FR-45: outlined "오늘 이거 입었어요" | filled "아바타에 입혀보기", then this week's count on the right
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WornTodayButton(
                         state = wearStateOf(looks[page]),
@@ -655,8 +655,13 @@ private fun LookCardView(index: Int, look: LookCard, onShare: () -> Unit) {
 
 @Composable
 private fun TryOnLookButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    GradientButton(onClick = onClick, modifier = modifier.height(48.dp)) {
-        Text(OutfitTryOnCopy.ENTRY_BUTTON, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    // FR-47 wording: "아바타에 입혀보기" is longer, so a narrower side padding keeps it on one line at 14sp
+    GradientButton(
+        onClick = onClick,
+        modifier = modifier.height(48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(OutfitTryOnCopy.ENTRY_BUTTON, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
