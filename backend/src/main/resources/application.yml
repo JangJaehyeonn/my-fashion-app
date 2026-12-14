@@ -155,6 +155,9 @@ wearon:
     gemini-model: ${VTON_GEMINI_MODEL:gemini-2.5-flash-image}
     # 같은 사진으로 만든 결과를 다시 돌려주는 기간
     reuse-ttl: P7D
+  avatar:
+    # FR-46 사용자당 한 주(월요일 0시~일요일, 한국 시간)에 성공한 아바타 후보 만들기 횟수. 넘으면 429 AVATAR_WEEKLY_LIMIT
+    weekly-limit: ${WEARON_AVATAR_WEEKLY_LIMIT:3}
   revival:
     # FR-29 이 일수 이상 착용 기록이 없는(착용 기록이 없으면 등록일 기준) 분류된 옷을 '오래 안 입은 옷'으로 본다
     unworn-days: ${WEARON_REVIVAL_UNWORN_DAYS:60}

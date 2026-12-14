@@ -16,5 +16,8 @@ public enum EventType {
     // FR-33 the app opened the share sheet for a purchase check result card (props: verdict, plus only)
     RESULT_SHARED,
     // FR-43 the app made an outfit share card (props: kind, ratio, recordedDays only)
-    SHARE_CARD_CREATED
+    SHARE_CARD_CREATED,
+    // FR-46 avatar candidates made (props: count only) / avatar chosen (no props) — never height, weight or build
+    AVATAR_CANDIDATES_CREATED,
+    AVATAR_SELECTED
 }

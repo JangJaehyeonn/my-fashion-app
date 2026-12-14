@@ -123,6 +123,20 @@ public class AiServerClient {
         }, aiServerExecutor);
     }
 
+    /** FR-46: avatar candidates (Gemini, several images in parallel) — uses the long fitting timeout. */
+    public AiAvatarResponse createAvatars(AiAvatarRequest request) {
+        try {
+            return vtonRestClient.post()
+                    .uri(aiServerUrl + "/ai/avatar")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(AiAvatarResponse.class);
+        } catch (RestClientException e) {
+            throw toAiException("avatar", e);
+        }
+    }
+
     private void addImagePart(MultipartBodyBuilder builder, String name, MultipartFile file) throws IOException {
         String filename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "image.jpg";
         String contentType = file.getContentType() != null ? file.getContentType() : "image/jpeg";

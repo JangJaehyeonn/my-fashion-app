@@ -28,8 +28,8 @@ public final class ImageKeys {
 
     private static final String UUID_RE = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
     private static final Pattern KEY = Pattern.compile(
-            "^(clothes|diagnosis|vton|tmp)/(" + UUID_RE + ")/(" + UUID_RE + ")\\.(jpg|png|webp|heic)$");
-    private static final Pattern PREFIX = Pattern.compile("^(clothes|diagnosis|vton|tmp)/(" + UUID_RE + ")/$");
+            "^(clothes|diagnosis|vton|avatar|tmp)/(" + UUID_RE + ")/(" + UUID_RE + ")\\.(jpg|png|webp|heic)$");
+    private static final Pattern PREFIX = Pattern.compile("^(clothes|diagnosis|vton|avatar|tmp)/(" + UUID_RE + ")/$");
 
     public static final String TEMP_CATEGORY = "tmp";
 
