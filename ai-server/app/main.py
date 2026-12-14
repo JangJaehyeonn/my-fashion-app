@@ -1,9 +1,10 @@
 from fastapi import FastAPI
 
-from app.routers import clothes, diagnosis, embedding, purchase, recommend, vton, weather
+from app.routers import avatar, clothes, diagnosis, embedding, purchase, recommend, vton, weather
 
 app = FastAPI(title="Fashion AI Server", version="1.0.0")
 
+app.include_router(avatar.router)
 app.include_router(clothes.router)
 app.include_router(embedding.router)
 app.include_router(purchase.router)

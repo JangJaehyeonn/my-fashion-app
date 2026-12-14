@@ -102,6 +102,10 @@ class LongRunningTimeoutInterceptor : Interceptor {
                 .withWriteTimeout(60, TimeUnit.SECONDS)
                 .withReadTimeout(180, TimeUnit.SECONDS)
                 .proceed(chain.request())
+            // FR-46 avatar candidates: three Gemini images (about 10~20s). Backend waits up to 170s, nginx 180s
+            path.endsWith("/avatar/candidates") -> chain
+                .withReadTimeout(180, TimeUnit.SECONDS)
+                .proceed(chain.request())
             // FR-02 reclassify waits for AI classification (backend AI read timeout is 30s)
             path.endsWith("/reclassify") -> chain
                 .withReadTimeout(40, TimeUnit.SECONDS)

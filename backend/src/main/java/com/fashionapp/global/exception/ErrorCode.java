@@ -61,6 +61,13 @@ public enum ErrorCode {
     // FR-45 코디 입어보기: 아우터·상의·하의·신발 중 종류마다 1벌, 최대 4벌
     VTON_OUTFIT_INVALID(HttpStatus.BAD_REQUEST, "아우터·상의·하의·신발 중 종류마다 1벌씩, 최대 4벌까지 입어볼 수 있어요."),
 
+    // FR-46 내 아바타 만들기
+    AVATAR_INVALID(HttpStatus.BAD_REQUEST, "성별·나이대를 고르고 키는 140~210cm, 몸무게는 35~150kg으로 입력해 주세요."),
+    AVATAR_WEEKLY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "이번 주 아바타 만들기를 다 썼어요. 다음 주 월요일에 다시 만들 수 있어요."),
+    AVATAR_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "아바타를 만들지 못했어요. 잠시 후 다시 시도해 주세요. 횟수는 줄지 않았어요."),
+    AVATAR_NOT_FOUND(HttpStatus.NOT_FOUND, "아직 내 아바타가 없어요."),
+    AVATAR_CANDIDATE_NOT_FOUND(HttpStatus.NOT_FOUND, "고른 아바타를 찾을 수 없어요. 다시 만들어 주세요."),
+
     DIAGNOSIS_NOT_FOUND(HttpStatus.NOT_FOUND, "진단 기록을 찾을 수 없습니다."),
     CLOTHES_NOT_FOUND(HttpStatus.NOT_FOUND, "옷을 찾을 수 없습니다."),
     INVALID_CLOTHES_UPDATE(HttpStatus.BAD_REQUEST, "카테고리는 상의·하의·아우터·신발·기타, 계절은 봄·여름·가을·겨울 중에서 고르고, 색상·이름·핏·소재·패턴은 1~50자로 입력해 주세요."),

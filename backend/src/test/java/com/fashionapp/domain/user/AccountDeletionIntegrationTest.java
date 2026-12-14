@@ -61,6 +61,10 @@ class AccountDeletionIntegrationTest extends IntegrationTest {
         jdbcTemplate.update("INSERT INTO purchase_checks (id, user_id, name, category, color, verdict, plus, decision, "
                 + "temp_photo_key, created_at) VALUES (?, ?, '블랙 hoodie', 'TOP', '블랙', 'BUY', 4, 'UNDECIDED', ?, now())",
                 UUID.randomUUID(), userId, "tmp/" + userId + "/" + UUID.randomUUID() + ".jpg");
+        // FR-46: one chosen avatar
+        jdbcTemplate.update("INSERT INTO avatars (id, user_id, image_key, height_cm, weight_kg, build, selected, created_at) "
+                + "VALUES (?, ?, ?, 183, 80, 'AVERAGE', true, now())",
+                UUID.randomUUID(), userId, "avatar/" + userId + "/" + UUID.randomUUID() + ".png");
 
         accessToken = jwtTokenProvider.createAccessToken(userId);
         refreshToken = jwtTokenProvider.createRefreshToken(userId);
@@ -76,6 +80,7 @@ class AccountDeletionIntegrationTest extends IntegrationTest {
         for (UUID id : new UUID[]{userId, otherUser.getId()}) {
             clothesRepository.deleteAllByUserId(id);
             purchaseCheckRepository.deleteAllByUserId(id);
+            jdbcTemplate.update("DELETE FROM avatars WHERE user_id = ?", id);
             styleDiagnosisRepository.deleteAllByUserId(id);
             if (userRepository.existsById(id)) userRepository.deleteById(id);
             redisTemplate.delete("refresh:" + id);
@@ -101,6 +106,10 @@ class AccountDeletionIntegrationTest extends IntegrationTest {
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM purchase_checks WHERE user_id = ?",
                 Long.class, userId)).isZero();
         verify(imageStorage).deleteByPrefix("tmp/" + userId + "/");
+        // FR-46: avatar rows and images
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM avatars WHERE user_id = ?",
+                Long.class, userId)).isZero();
+        verify(imageStorage).deleteByPrefix("avatar/" + userId + "/");
 
         // 다른 사용자 데이터는 유지
         assertThat(userRepository.existsById(otherUser.getId())).isTrue();

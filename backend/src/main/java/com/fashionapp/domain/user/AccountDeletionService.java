@@ -1,6 +1,7 @@
 package com.fashionapp.domain.user;
 
 import com.fashionapp.domain.auth.LoginAttemptLimiter;
+import com.fashionapp.domain.avatar.AvatarService;
 import com.fashionapp.domain.clothes.ClothesRepository;
 import com.fashionapp.domain.combo.ComboCountService;
 import com.fashionapp.domain.consent.ConsentService;
@@ -28,7 +29,7 @@ import java.util.UUID;
  * <p>아이디·비밀번호(local) 사용자도 같은 흐름으로 삭제한다 — login_id가 users 행과 함께 사라지므로 같은 아이디로 다시 가입할 수 있다.
  *
  * <p>삭제 대상: 옷(clothes) 행·사진, 진단 기록(style_diagnoses) 행·사진, 동의 이력(consent_records) 행, 착용 기록(wear_records) 행,
- * 이벤트 기록(events) 행, 살까 말까 기록(purchase_checks) 행·임시 사진(tmp/{userId}/)·Redis 임시 속성, 가상 피팅 결과 사진(vton/{userId}/),
+ * 이벤트 기록(events) 행, 살까 말까 기록(purchase_checks) 행·임시 사진(tmp/{userId}/)·Redis 임시 속성, 가상 피팅 결과 사진(vton/{userId}/), 아바타(avatars) 행·사진(avatar/{userId}/),
  * Redis 리프레시 토큰, 사용자 행. 코디 추천은 저장하지 않고(요청마다 생성) 피팅 결과도 DB 기록이 없어 지울 행은 없다.
  *
  * <p>순서와 실패 처리:
@@ -61,6 +62,7 @@ public class AccountDeletionService {
     private final WearRecordRepository wearRecordRepository;
     private final PurchaseTempPhotoCleaner purchaseCleaner;
     private final EventService eventService;
+    private final AvatarService avatarService;
 
     public void deleteAccount(UUID userId) {
         // 1) DB — 실패 시 전부 롤백
@@ -79,6 +81,8 @@ public class AccountDeletionService {
             pendingChecks.addAll(purchaseCleaner.deleteRecords(userId));
             // FR-14: event log has no FK either
             eventService.deleteAll(userId);
+            // FR-46: avatar rows have no FK either
+            avatarService.deleteRecords(userId);
             clothesRepository.deleteAllByUserId(userId);
             styleDiagnosisRepository.deleteAllByUserId(userId);
             consentService.deleteAll(userId);
@@ -110,12 +114,13 @@ public class AccountDeletionService {
                 log.warn("account.delete userId={} image delete failed url={}: {}", userId, url, e.getMessage());
             }
         }
-        String vtonPrefix = VtonService.storageDir(userId) + "/";
-        try {
-            imageStorage.deleteByPrefix(vtonPrefix);
-        } catch (RuntimeException e) {
-            failed++;
-            log.warn("account.delete userId={} image prefix delete failed prefix={}: {}", userId, vtonPrefix, e.getMessage());
+        for (String prefix : List.of(VtonService.storageDir(userId) + "/", AvatarService.storageDir(userId) + "/")) {
+            try {
+                imageStorage.deleteByPrefix(prefix);
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("account.delete userId={} image prefix delete failed prefix={}: {}", userId, prefix, e.getMessage());
+            }
         }
         try {
             purchaseCleaner.deleteFiles(userId, pendingChecks);

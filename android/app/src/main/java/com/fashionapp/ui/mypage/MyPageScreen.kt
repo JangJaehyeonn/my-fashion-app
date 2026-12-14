@@ -62,6 +62,7 @@ import com.fashionapp.ui.common.LoadFailedNotice
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fashionapp.ui.theme.WearonShapes
+import com.fashionapp.ui.avatar.MyAvatarViewModel
 
 @Composable
 fun MyPageScreen(
@@ -70,7 +71,9 @@ fun MyPageScreen(
     onChangePassword: () -> Unit = {},
     onEditCommute: () -> Unit = {},
     onRegisterEmail: () -> Unit = {},
+    onOpenAvatar: () -> Unit = {},
     viewModel: MyPageViewModel = hiltViewModel(),
+    avatarViewModel: MyAvatarViewModel = hiltViewModel(),
     summaryViewModel: MySummaryViewModel = hiltViewModel(),
     imageSettingsViewModel: ImageSettingsViewModel = hiltViewModel(),
     bulkCleanupViewModel: BulkPhotoCleanupViewModel = hiltViewModel()
@@ -81,6 +84,7 @@ fun MyPageScreen(
     val monthSummary by summaryViewModel.summary.collectAsState()
     val boughtRows by summaryViewModel.bought.collectAsState()
     val profile by viewModel.profile.collectAsState()
+    val avatarState by avatarViewModel.state.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val profileFailed by viewModel.profileFailed.collectAsState()
     val summaryFailed by summaryViewModel.failed.collectAsState()
@@ -96,6 +100,8 @@ fun MyPageScreen(
         viewModel.loadProfile()
         // FR-20: this month's summary and bought pieces follow the server each time the tab shows
         summaryViewModel.load()
+        // FR-46: '내 아바타' row shows the body sentence or '만들기'
+        avatarViewModel.load()
     }
     // FR-39: back to the app on this tab after a failed load -> load again
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -262,6 +268,13 @@ fun MyPageScreen(
                     .background(WearonColors.White)
                     .border(1.dp, WearonColors.Line, WearonShapes.Card)
             ) {
+                // FR-46: top of the settings list
+                ValueMenuRow(
+                    label = MyAvatarViewModel.MENU_LABEL,
+                    value = MyAvatarViewModel.menuValue(avatarState),
+                    onClick = onOpenAvatar
+                )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(WearonColors.Line))
                 MenuRow(label = "체형·취향 수정", onClick = onEditBodyProfile)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(WearonColors.Line))
                 // FR-30: commute times move the home weather timeline (FR-28)
