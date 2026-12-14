@@ -9,8 +9,8 @@ import com.fashionapp.ui.common.CollagePiece
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/** FR-43 card kinds; the name is the SHARE_CARD_CREATED kind. */
-enum class ShareKind { WEEK, SITUATION }
+/** FR-43 card kinds (FR-48: the avatar meme cards); the name is the SHARE_CARD_CREATED kind. */
+enum class ShareKind { WEEK, SITUATION, AVATAR_WEEK, AVATAR_SITUATION }
 
 /** FR-43 card sizes; the name is the SHARE_CARD_CREATED ratio. Story stretches the same content vertically. */
 enum class ShareRatio(val label: String, val width: Int, val height: Int) {
@@ -18,8 +18,11 @@ enum class ShareRatio(val label: String, val width: Int, val height: Int) {
     STORY("스토리 9:16", 1080, 1920)
 }
 
-/** One recorded day on the week card: "월"…"일" and that day's pieces drawn as an FR-40 collage. */
-data class ShareDayCell(val dayLabel: String, val pieces: List<CollagePiece>)
+/**
+ * One recorded day on the week card: "월"…"일" and that day's pieces drawn as an FR-40 collage.
+ * FR-48: [photo] is that day's avatar try-on result (Coil model) drawn instead of the collage; null = the collage.
+ */
+data class ShareDayCell(val dayLabel: String, val pieces: List<CollagePiece>, val photo: Any? = null)
 
 /**
  * FR-43: what an outfit share card shows. Built from server values only; never holds a nickname,
@@ -29,6 +32,8 @@ sealed interface OutfitShareContent {
     val kind: ShareKind
     val title: String
     val logo: String
+    /** FR-48: an avatar meme card (avatar try-on results instead of collages). */
+    val avatar: Boolean
 
     fun withTitle(title: String): OutfitShareContent
     fun printedTexts(): List<String>
@@ -40,9 +45,10 @@ sealed interface OutfitShareContent {
         /** HeroGradient last cell "옷 N벌로 M일", only when 5 or fewer days were recorded. */
         val summaryCellText: String?,
         val footerText: String,
-        override val logo: String
+        override val logo: String,
+        override val avatar: Boolean = false
     ) : OutfitShareContent {
-        override val kind get() = ShareKind.WEEK
+        override val kind get() = if (avatar) ShareKind.AVATAR_WEEK else ShareKind.WEEK
         override fun withTitle(title: String) = copy(title = title)
         override fun printedTexts(): List<String> =
             listOfNotNull(title, periodText, summaryCellText, footerText, logo) + cells.map { it.dayLabel }
@@ -55,9 +61,10 @@ sealed interface OutfitShareContent {
         val namesText: String,
         override val logo: String,
         /** FR-45: the try-on result image (Coil model) drawn in place of the collage; null = the collage. */
-        val photo: Any? = null
+        val photo: Any? = null,
+        override val avatar: Boolean = false
     ) : OutfitShareContent {
-        override val kind get() = ShareKind.SITUATION
+        override val kind get() = if (avatar) ShareKind.AVATAR_SITUATION else ShareKind.SITUATION
         override fun withTitle(title: String) = copy(title = title)
         override fun printedTexts(): List<String> = listOf(chipText, title, namesText, logo)
     }

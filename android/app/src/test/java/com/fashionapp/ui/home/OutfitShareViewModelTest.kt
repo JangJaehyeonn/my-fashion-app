@@ -12,8 +12,12 @@ import com.fashionapp.data.model.WearSummary
 import com.fashionapp.data.model.WearWeek
 import com.fashionapp.data.model.WearWeekDay
 import com.fashionapp.data.model.WearWeekPiece
+import com.fashionapp.data.repository.AvatarRepository
 import com.fashionapp.data.repository.ShareCardReporter
+import com.fashionapp.data.repository.VtonRepository
 import com.fashionapp.data.repository.WearRepository
+import com.fashionapp.ui.avatar.FakeAvatarApi
+import com.fashionapp.ui.fitting.FakeVtonApi
 import com.fashionapp.ui.navigation.FakeEventApi
 import com.fashionapp.ui.navigation.MutableClock
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +47,12 @@ class OutfitShareViewModelTest {
     private val eventApi = FakeEventApi()
     // 2026-11-29 (Sunday) 16:00 UTC = 2026-11-30 (Monday) 01:00 KST
     private val clock = MutableClock(Instant.parse("2026-11-29T16:00:00Z"))
-    private val vm by lazy { OutfitShareViewModel(WearRepository(wearApi), ShareCardReporter(eventApi), clock) }
+    private val vm by lazy {
+        OutfitShareViewModel(
+            WearRepository(wearApi), ShareCardReporter(eventApi), clock,
+            AvatarRepository(FakeAvatarApi()), VtonRepository(FakeVtonApi()), { ByteArray(0) }
+        )
+    }
 
     private val look = LookCard(
         items = listOf(
