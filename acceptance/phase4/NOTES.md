@@ -64,3 +64,13 @@
 - 기존 `POST /api/vton`에 `clothesIds`(폼 필드 반복, 1~4개)를 더하는 방식이라 새 엔드포인트가 없다. garmentImage는 앱이 만든 코디 그림.
 - 가짜 AI 서버 `/ai/vton`은 폼을 읽지 않고 작은 PNG를 돌려주므로 mode 필드가 더해져도 바꾸지 않는다.
 - 주간 한도 카운터를 못 쓰는 환경(remainingThisWeek = null)에서는 횟수 감소 확인을 건너뛴다(FR-37 가정과 같음).
+
+## FR-46 내 아바타 만들기 (2026-12-14 추가)
+- 체형 규칙(BMI 경계 18.5·23·25·30, 앞말 '어깨 넓은/좁은' → '배가 조금 나온/납작한' 순서)은 백엔드가 정한다. 테스트는 183cm·80kg(BMI 23.9, AVERAGE)과 170cm·60kg(BMI 20.8, LEAN)으로 본다.
+- 가짜 AI 서버에 `/ai/avatar`(JSON, count 1~4 → imagesBase64 count장)를 더했다. 같은 작은 PNG를 count번 돌려준다.
+- 주간 한도(기본 3)는 remainingThisWeek가 null이면 확인하지 않는다(FR-37 가정과 같음).
+
+## FR-47 아바타로 입어보기 (2026-12-14 추가)
+- 기존 `POST /api/vton`에 `useAvatar=true`를 더하는 방식이다. personImage를 보내지 않는다. garmentImage는 앱이 만든 코디 그림.
+- 재사용 키는 아바타·정렬한 clothesIds·옷 imageUrl·엔진·모델이라, 옷 순서를 바꿔 보내도 재사용된다(테스트가 순서를 뒤집어 보낸다).
+- 가짜 AI 서버 `/ai/vton`은 폼을 읽지 않으므로 personKind 필드가 더해져도 바꾸지 않는다. 호출 수는 `/__calls`로 센다.
