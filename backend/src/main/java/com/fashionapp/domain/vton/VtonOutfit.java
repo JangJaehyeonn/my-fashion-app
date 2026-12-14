@@ -10,6 +10,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -30,15 +31,29 @@ public final class VtonOutfit {
             ClothesCategory.BOTTOM, "bottom",
             ClothesCategory.SHOES, "shoes");
 
-    private final Map<ClothesCategory, Clothes> pieces;
+    // FR-49: description of the candidate piece; the model only needs to know it is one more garment on the board
+    static final String EXTRA_NAME = "candidate piece";
 
-    private VtonOutfit(Map<ClothesCategory, Clothes> pieces) {
+    private final Map<ClothesCategory, Clothes> pieces;
+    private final VtonExtra extra;
+
+    private VtonOutfit(Map<ClothesCategory, Clothes> pieces, VtonExtra extra) {
         this.pieces = pieces;
+        this.extra = extra;
     }
 
     /** 400 VTON_OUTFIT_INVALID unless the requested ids are 1–4 distinct ids. Checked before any DB read. */
     public static void checkRequestedIds(List<UUID> ids) {
-        if (ids.isEmpty() || ids.size() > MAX_PIECES || new HashSet<>(ids).size() != ids.size()) {
+        checkRequestedIds(ids, null);
+    }
+
+    /**
+     * FR-49: with a candidate piece the ids plus the candidate must be 1–4 pieces (the candidate alone is fine).
+     * Checked before any DB read.
+     */
+    public static void checkRequestedIds(List<UUID> ids, VtonExtra extra) {
+        int total = ids.size() + (extra == null ? 0 : 1);
+        if (total == 0 || total > MAX_PIECES || new HashSet<>(ids).size() != ids.size()) {
             throw new CustomException(ErrorCode.VTON_OUTFIT_INVALID);
         }
     }
@@ -48,6 +63,11 @@ public final class VtonOutfit {
      * @param owned     the user's clothes among them; any missing id means another user's piece or none → 404
      */
     public static VtonOutfit of(List<UUID> requested, List<Clothes> owned) {
+        return of(requested, owned, null);
+    }
+
+    /** FR-49: as {@link #of(List, List)}; the candidate's kind must not be one of the owned pieces' kinds (400). */
+    public static VtonOutfit of(List<UUID> requested, List<Clothes> owned, VtonExtra extra) {
         Set<UUID> ownedIds = owned.stream().map(Clothes::getId).collect(Collectors.toSet());
         if (!ownedIds.containsAll(requested)) {
             throw new CustomException(ErrorCode.CLOTHES_NOT_FOUND);
@@ -59,24 +79,50 @@ public final class VtonOutfit {
                 throw new CustomException(ErrorCode.VTON_OUTFIT_INVALID);
             }
         }
-        return new VtonOutfit(byCategory);
+        if (extra != null && byCategory.containsKey(extra.category())) {
+            throw new CustomException(ErrorCode.VTON_OUTFIT_INVALID);
+        }
+        return new VtonOutfit(byCategory, extra);
     }
 
-    /** "outer: 검정 코트; top: 흰색 셔츠; ..." in OUTER, TOP, BOTTOM, SHOES order. */
+    /**
+     * "outer: 검정 코트; top: 흰색 셔츠; ..." in OUTER, TOP, BOTTOM, SHOES order. FR-49: the candidate piece is listed
+     * in its kind's place as "outer: candidate piece".
+     */
     public String garmentDesc() {
         return WEARABLE.stream()
-                .filter(pieces::containsKey)
-                .map(category -> LABELS.get(category) + ": " + nameOf(pieces.get(category)))
+                .map(this::describe)
+                .filter(Objects::nonNull)
                 .collect(Collectors.joining("; "));
     }
 
-    /** Sorted ids joined by commas — part of the FR-37 reuse key. */
+    private String describe(ClothesCategory category) {
+        if (pieces.containsKey(category)) {
+            return LABELS.get(category) + ": " + nameOf(pieces.get(category));
+        }
+        if (extra != null && extra.category() == category) {
+            return LABELS.get(category) + ": " + EXTRA_NAME;
+        }
+        return null;
+    }
+
+    /** Sorted ids joined by commas — part of the FR-37 reuse key. FR-49: plus the candidate's kind and photo hash. */
     public String reuseKeyPart() {
-        return pieces.values().stream()
+        String ids = pieces.values().stream()
                 .map(Clothes::getId)
                 .sorted(Comparator.comparing(UUID::toString))
                 .map(UUID::toString)
                 .collect(Collectors.joining(","));
+        return withExtra(ids);
+    }
+
+    /** FR-49: whether a candidate piece is part of the fitting. */
+    public boolean hasExtra() {
+        return extra != null;
+    }
+
+    private String withExtra(String key) {
+        return extra == null ? key : key + ";" + extra.keyPart();
     }
 
     /**
@@ -84,14 +130,16 @@ public final class VtonOutfit {
      * new image key) makes a new key.
      */
     public String piecesKey() {
-        return pieces.values().stream()
+        String key = pieces.values().stream()
                 .sorted(Comparator.comparing(c -> c.getId().toString()))
                 .map(c -> c.getId() + "=" + c.getImageUrl())
                 .collect(Collectors.joining(","));
+        return withExtra(key);
     }
 
+    /** Pieces in the fitting, the candidate included. */
     public int size() {
-        return pieces.size();
+        return pieces.size() + (extra == null ? 0 : 1);
     }
 
     private static String nameOf(Clothes clothes) {
