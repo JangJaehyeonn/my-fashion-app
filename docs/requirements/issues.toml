@@ -755,3 +755,56 @@ acceptance = [
   "코디 탭 '이 코디 입어보기' → 사진 → 결과까지 이어지고 남은 횟수가 갱신된다 (ViewModel 단위 테스트)",
   "카메라 모드에서 세 조건이 맞으면 3초 뒤 자동으로 찍힌다 (사람 확인)",
 ]
+
+[[requirement]]
+id = "FR-46"
+title = "내 아바타 만들기: 키·몸무게로 닮은 체형 아바타"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "실기기 확인(2026-12-14)에서 거울 셀카로 코디 피팅(FR-45)을 하면 사람이 하나 더 그려지거나 몸이 반으로 갈리는 등 결과가 불안정했다. 비교 실험에서 정면 전신·단색 배경의 AI 아바타에 코디를 입히면 Gemini 2.5 Flash Image로도 4벌이 정확히 입혀졌다(약 10초). 그래서 사용자가 자기 체형과 닮은 아바타를 한 번 만들어 두고 피팅(FR-47)과 밈 카드(FR-48)의 기준 이미지로 쓴다. 화면은 docs/design/ui-spec.md '내 아바타 만들기 (FR-46)'. (1) 백엔드: POST /api/avatar/candidates (JSON): gender(MALE|FEMALE), ageGroup(20S|30S|40S|50S), heightCm(140~210 정수), weightKg(35~150 정수)는 필수, shoulder(NARROW|NORMAL|BROAD, 기본 NORMAL)·belly(FLAT|NORMAL|ROUND, 기본 NORMAL)·hair(SHORT|TWO_BLOCK|PERM|LONG|BUZZ, 기본 SHORT)·faceMood(SOFT|CHIC|BRIGHT, 기본 SOFT)·skinTone(LIGHT|MEDIUM|DEEP, 기본 MEDIUM)는 선택. 값이 범위·목록 밖이거나 필수가 빠지면 400 AVATAR_INVALID. 체형은 백엔드 규칙이 정한다: BMI = kg / m² 로 18.5 미만 SLIM '마른 체형', 23 미만 LEAN '날씬한 보통 체형', 25 미만 AVERAGE '탄탄한 보통 체형', 30 미만 STOCKY '다부진 체형', 그 이상 HEAVY '큰 체형'. bodyDescription은 shoulder가 BROAD면 '어깨 넓은 ', NARROW면 '어깨 좁은 ', belly가 ROUND면 '배가 조금 나온 ', FLAT이면 '배가 납작한 '을 이 순서로 앞에 붙인다(NORMAL은 붙이지 않음). 예: 183cm·80kg·BROAD → build AVERAGE, '어깨 넓은 탄탄한 보통 체형'. AI 서버 POST /ai/avatar에 고른 값과 build, count=3을 보내 후보 3장을 받아 저장하고 data.candidates[{id, imageUrl}] 3개, build, bodyDescription, remainingThisWeek를 돌려준다. 성공한 요청 1번 = 주간 1회, 한 주(월~일, Asia/Seoul, 주입한 시계) WEARON_AVATAR_WEEKLY_LIMIT(기본 3)회. 넘으면 AI 호출 없이 429 AVATAR_WEEKLY_LIMIT. AI 서버 실패면 502 AVATAR_GENERATION_FAILED(횟수 안 씀). POST /api/avatar {candidateId}: 내 후보면 그 후보를 내 아바타로 정하고(이전 아바타는 선택 해제, 지우지 않음) 아바타 정보를 돌려준다. 남의 후보·없는 후보면 404. GET /api/avatar: 내 아바타(imageUrl, gender, ageGroup, heightCm, weightKg, shoulder, belly, hair, faceMood, skinTone, build, bodyDescription) 또는 404 AVATAR_NOT_FOUND. DELETE /api/avatar: 선택을 해제하고 저장된 키·몸무게를 null로 바꾼다(이후 GET은 404). 새 테이블·컬럼은 nullable + 멱등 SQL. 아바타 생성은 사용자 사진을 보내지 않으므로 가상 피팅 동의(FR-37)는 필요 없다. 이벤트 AVATAR_CANDIDATES_CREATED(count)·AVATAR_SELECTED에 키·몸무게·체형 값을 넣지 않는다. (2) AI 서버: POST /ai/avatar(JSON, 위 값 + build + count 1~4)는 Gemini(AVATAR_GEMINI_MODEL, 기본 gemini-2.5-flash-image, 키 GEMINI_API_KEY)로 count장을 만들어 {imagesBase64: [...]}를 돌려준다. 지시문은 고정 문장 조립이다: 한국인 성인 한 명, 성별·나이대, 키·몸무게, build별 영어 체형 문구(SLIM 'slim, narrow shoulders, thin arms and legs' / LEAN 'lean average build' / AVERAGE 'solid average build' / STOCKY 'stocky build, broad torso' / HEAVY 'heavy build, wide torso, round belly'), 어깨·배·헤어·얼굴 분위기·피부톤 문구, 정면으로 똑바로 선 전신, 팔은 몸에서 살짝 떨어뜨림, 발까지 보임, 몸에 붙는 연회색 반팔 티·회색 반바지·흰 양말·맨발, 연회색 단색 배경, 4:5. 사용자가 쓴 문장은 받지 않는다. 일부만 성공하면 성공한 장만, 모두 실패하면 502. 키가 없으면 503. 테스트는 목(실제 Gemini 호출 금지). (3) 앱: 마이 탭 '내 아바타' 행과 입어보기에서 아바타가 없을 때 들어가는 3단계 화면(체형 → 꾸미기 → 후보 3명 중 고르기), 내 아바타 화면(바꾸기·지우기). 체형 단계의 키·몸무게 기본값은 마이 탭 '내 체형·취향'(GET /api/users/me의 height·weight)이 있으면 그 값이다. 아바타의 키·몸무게는 아바타 행에 따로 저장하고 DELETE /api/avatar는 프로필 값을 건드리지 않는다."
+depends = ["FR-36", "FR-37"]
+acceptance = [
+  "183cm·80kg·어깨 BROAD로 후보를 만들면 200, 후보 3개, build AVERAGE, bodyDescription '어깨 넓은 탄탄한 보통 체형'이고 170cm·60kg은 LEAN '날씬한 보통 체형'이다 (인수 테스트 phase4/test_fr46.py)",
+  "키 250이나 목록에 없는 hair는 400 AVATAR_INVALID다 (인수 테스트)",
+  "후보를 고르면 GET /api/avatar가 그 아바타를 돌려주고, 남의 후보를 고르면 404, 아바타가 없으면 404 AVATAR_NOT_FOUND, DELETE 뒤에는 다시 404다 (인수 테스트)",
+  "주간 한도를 넘으면 AI 호출 없이 429 AVATAR_WEEKLY_LIMIT다 (인수 테스트, 한도 카운터를 쓸 수 있을 때)",
+  "체형 규칙(BMI 경계값 18.5·23·25·30, 앞말 순서)이 결정적이다 (백엔드 단위 테스트)",
+  "AI 서버 /ai/avatar가 고정 문장으로 지시문을 조립하고 count장을 돌려주며 일부 실패면 성공한 장만 준다 (AI 서버 단위 테스트, 목)",
+  "체형 → 꾸미기 → 후보 고르기 단계 이동과 남은 횟수 표시 (ViewModel 단위 테스트)",
+]
+
+[[requirement]]
+id = "FR-47"
+title = "아바타로 코디 입어보기 + 내 사진 피팅 지시문 보정"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "코디 피팅(FR-45)의 기본 대상을 내 아바타(FR-46)로 바꾸고, 내 사진 피팅은 선택으로 남기며 거울 셀카 실패(이슈 #151)를 고친다. 화면은 docs/design/ui-spec.md '아바타로 입어보기 (FR-47)'. (1) 백엔드: POST /api/vton에 선택 폼 필드 useAvatar(true면 아바타 모드)를 더한다. 아바타 모드는 personImage가 없어도 되고(오면 무시), clothesIds가 필수다(검사는 FR-45와 같음, 없으면 400 VTON_OUTFIT_INVALID). 선택된 아바타가 없으면 404 AVATAR_NOT_FOUND. 저장된 아바타 이미지를 사람 이미지로, garmentImage(코디 그림)와 함께 AI 서버에 mode=outfit, personKind=avatar로 보낸다. 아바타 모드는 내 사진 피팅과 따로 센다: 한 주 WEARON_VTON_AVATAR_WEEKLY_LIMIT(기본 20)회, 넘으면 429 VTON_WEEKLY_LIMIT, 응답 remainingThisWeek는 아바타 모드 남은 횟수다. GET /api/vton/quota에 avatarRemainingThisWeek를 더한다(기존 remainingThisWeek는 내 사진 피팅 그대로). 재사용: 같은 사용자·같은 아바타·정렬한 clothesIds·그 옷들의 imageUrl·엔진·모델이 같으면 외부 호출 없이 이전 결과를 돌려주고 횟수를 쓰지 않는다(7일, 코디 그림 바이트는 키에 넣지 않는다). 가상 피팅 동의(FR-37)는 아바타 모드에도 똑같이 필요하다(옷 사진이 Google로 간다). 내 사진 피팅은 personKind=photo로 보낸다. (2) AI 서버: /ai/vton에 personKind(photo|avatar, 기본 photo) 폼 필드. avatar면 VTON_GEMINI_MODEL(기본 gemini-2.5-flash-image)과 스튜디오 지시문(같은 사람·얼굴·체형·자세·회색 배경 유지, 원래 입은 연회색 티·반바지·양말을 코디 그림의 옷으로 모두 바꾼다, 아우터는 상의 위에 겹쳐 앞이 열린 채로, 코디 그림에 신발이 없으면 흰 양말 그대로). photo + mode=outfit이면 VTON_PHOTO_MODEL(기본 gemini-3-pro-image)과 거울 지시문(거울 셀카일 수 있다: 거울에 비친 그 사람 한 명만 그리고 사람을 새로 더하지 않는다, 휴대폰을 든 손과 얼굴·머리는 잘리거나 바뀌지 않게 그대로 둔다, 몸 전체의 옷을 바꾸고 일부만 바꾸지 않는다, 아우터는 상의 위에 겹친다, 구도·배경은 그대로). single 모드는 지금과 같다. 테스트는 목. 비교 실험(2026-12-14)에서 거울 셀카는 2.5로 옷이 안 바뀌고 3-pro만 4벌을 입혔다. (3) 앱: 입어보기 진입(코디 탭 '이 코디 입어보기', 옷장에서 고르기)이 아바타가 있으면 바로 아바타로 만들고, 결과 화면에 '내 사진으로 입어보기'(기존 사진·카메라 흐름) 보조 버튼. 아바타가 없으면 'Wearon은 내 체형을 닮은 아바타에 입혀 봐요' 안내와 '아바타 만들기'(FR-46) / '내 사진으로' 선택. 남은 횟수 표시는 모드별 값을 쓴다. 이슈 #151은 이 요구사항으로 대신한다."
+depends = ["FR-45", "FR-46"]
+acceptance = [
+  "아바타를 정한 뒤 useAvatar=true, clothesIds 3개로 POST /api/vton이 personImage 없이 200이고 아바타 남은 횟수만 1 줄며 내 사진 피팅 남은 횟수는 그대로다 (인수 테스트 phase4/test_fr47.py)",
+  "같은 요청을 다시 보내면 같은 결과 이미지가 오고 AI 서버를 다시 부르지 않으며 횟수가 줄지 않는다 (인수 테스트)",
+  "아바타가 없으면 404 AVATAR_NOT_FOUND, 아바타 모드에 clothesIds가 없으면 400 VTON_OUTFIT_INVALID (인수 테스트)",
+  "AI 서버가 personKind=avatar면 스튜디오 지시문·VTON_GEMINI_MODEL, photo+outfit이면 거울 지시문·VTON_PHOTO_MODEL을 쓰고 single은 그대로다 (AI 서버 단위 테스트, 목)",
+  "아바타가 있으면 입어보기가 사진 단계 없이 결과로 가고, 없으면 아바타 만들기/내 사진 선택이 나온다 (ViewModel 단위 테스트)",
+]
+
+[[requirement]]
+id = "FR-48"
+title = "아바타 밈 카드: 같은 아바타로 이번 주 코디·상황 코디"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "인스타의 '월~금 코디' 밈을 내 아바타로 만든다. 화면은 docs/design/ui-spec.md '아바타 밈 카드 (FR-48)'. 새 백엔드 API는 없다: 주간 기록은 GET /api/wears/week(FR-43), 날마다의 착용 사진은 아바타 입어보기(FR-47, 재사용 포함)로 만든다. (1) 이번 주 아바타 카드: 기록이 3일 이상인 주에 '아바타로 만들기'를 누르면 기록 있는 날마다 그날 옷에서 종류별(아우터·상의·하의·신발) 첫 벌을 골라 아바타 입어보기를 차례로 부르고 진행('아바타가 옷 갈아입는 중 2 / 5')을 보여준다. 남은 횟수가 모자라면 시작 전에 '이번 주 아바타 입어보기가 N회 남아 M일만 만들 수 있어요'로 알리고 그만큼만 만들거나 기존 코디 그림 카드(FR-43)로 돌아간다. 실패한 날은 코디 그림으로 대신한다. 카드는 요일 칸마다 아바타 결과 이미지, 아래 '옷 N벌로 M일 돌려 입었어요'와 Wearon 글자, 피드 4:5·스토리 9:16. (2) 상황 아바타 카드: 추천 코디 카드 공유 시트에 '아바타로' 선택지, 결과 1장 + 상황 이름 + '코디' + 옷 이름들. 제목은 공유 전에 고칠 수 있다(최대 12자). 카드에 닉네임·키·몸무게·위치를 넣지 않는다. 이벤트 SHARE_CARD_CREATED(kind=avatar_week|avatar_situation, ratio, recordedDays)."
+depends = ["FR-43", "FR-47"]
+acceptance = [
+  "기록 있는 날마다 종류별 첫 벌로 아바타 입어보기 요청이 만들어지고 진행 수가 오른다 (ViewModel 단위 테스트, 가짜 저장소)",
+  "남은 횟수가 날 수보다 적으면 시작 전에 안내하고 그만큼만 만든다 (ViewModel 단위 테스트)",
+  "실패한 날은 코디 그림 칸으로 대신하고 카드가 끝까지 만들어진다 (단위 테스트)",
+  "카드·이벤트 props에 닉네임·키·몸무게·위치가 없다 (단위 테스트)",
+  "피드 4:5·스토리 9:16 카드가 만들어지고 공유 시트가 열린다 (사람 확인)",
+]

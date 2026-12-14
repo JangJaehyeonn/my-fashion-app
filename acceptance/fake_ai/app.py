@@ -384,6 +384,15 @@ async def vton() -> dict[str, str]:
     return {"resultImageBase64": TINY_PNG}
 
 
+@app.post("/ai/avatar")
+async def avatar(request: Request) -> Response:
+    body = await request.json()
+    count = body.get("count", 3)
+    if not isinstance(count, int) or not 1 <= count <= 4:
+        return JSONResponse({"detail": "count must be 1~4"}, status_code=422)
+    return JSONResponse({"imagesBase64": [TINY_PNG] * count})
+
+
 @app.get("/ai/weather")
 async def weather() -> dict[str, Any]:
     return {"temperature": 12.0, "condition": "맑음", "humidity": 40, "windSpeed": 2.0}
