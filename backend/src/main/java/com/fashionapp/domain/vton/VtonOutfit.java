@@ -79,6 +79,17 @@ public final class VtonOutfit {
                 .collect(Collectors.joining(","));
     }
 
+    /**
+     * FR-47 avatar reuse key part: "id=imageUrl" per piece, sorted by id. A piece whose photo changed (same id,
+     * new image key) makes a new key.
+     */
+    public String piecesKey() {
+        return pieces.values().stream()
+                .sorted(Comparator.comparing(c -> c.getId().toString()))
+                .map(c -> c.getId() + "=" + c.getImageUrl())
+                .collect(Collectors.joining(","));
+    }
+
     public int size() {
         return pieces.size();
     }

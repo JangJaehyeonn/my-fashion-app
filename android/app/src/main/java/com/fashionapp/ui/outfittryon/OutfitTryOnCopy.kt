@@ -37,8 +37,24 @@ object OutfitTryOnCopy {
     const val MSG_FAILED = "가상 피팅에 실패했어요."
     const val MSG_CONSENT_FAILED = "동의를 저장하지 못했어요. 다시 시도해 주세요."
 
+    // ---- FR-47 아바타로 입어보기 ----
+
+    /** WEARON_VTON_AVATAR_WEEKLY_LIMIT default, shown as "N / 20회". */
+    const val AVATAR_WEEKLY_LIMIT = 20
+
+    const val CHOICE_TITLE = "누구에게 입혀 볼까요?"
+    const val CHOICE_BODY = "Wearon은 내 체형을 닮은 아바타에 입혀 봐요. 한 번 만들어 두면 계속 써요."
+    const val CHOICE_MAKE_AVATAR = "아바타 만들기"
+    const val CHOICE_OWN_PHOTO = "내 사진으로"
+    const val RESULT_OWN_PHOTO = "내 사진으로 입어보기"
+    const val AVATAR_RESULT_NOTICE = "아바타에 입혀 본 모습이에요. 실제 핏·색과 다를 수 있어요."
+    const val PHOTO_SOURCE_HINT = "거울 셀카도 돼요. 몸 전체가 나오게 찍어 주세요."
+
     /** Home card line under the buttons: "이번 주 입어보기 N / 3회 남음". */
     fun weeklyLine(remaining: Int): String = "이번 주 입어보기 $remaining / ${WEEKLY_LIMIT}회 남음"
+
+    /** FR-47: "이번 주 아바타 입어보기 N / 20회 남음" (avatarRemainingThisWeek). */
+    fun avatarWeeklyLine(remaining: Int): String = "이번 주 아바타 입어보기 $remaining / ${AVATAR_WEEKLY_LIMIT}회 남음"
 
     /** "{N}벌 입어보기" */
     fun startLabel(count: Int): String = "${count}벌 입어보기"

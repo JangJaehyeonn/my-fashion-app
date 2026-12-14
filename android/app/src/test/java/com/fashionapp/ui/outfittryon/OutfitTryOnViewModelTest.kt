@@ -7,6 +7,9 @@ import com.fashionapp.data.model.ClothesCategory
 import com.fashionapp.data.model.Situation
 import com.fashionapp.data.model.VtonResult
 import com.fashionapp.data.repository.AuthRepository
+import com.fashionapp.data.repository.AvatarRepository
+import com.fashionapp.ui.avatar.FakeAvatarApi
+import com.fashionapp.ui.avatar.sampleAvatar
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OutfitTryOnHandoff
 import com.fashionapp.data.repository.VtonRepository
@@ -58,7 +61,10 @@ class OutfitTryOnViewModelTest {
     private val sneakers = piece("sneakers", ClothesCategory.SHOES)
     private val bag = piece("bag", ClothesCategory.ETC)
 
-    private val entry by lazy { OutfitTryOnEntryViewModel(vtonRepository, handoff) }
+    private val avatarApi = FakeAvatarApi()
+    private val avatarRepository = AvatarRepository(avatarApi)
+
+    private val entry by lazy { OutfitTryOnEntryViewModel(vtonRepository, handoff, avatarRepository) }
 
     private val viewModel by lazy {
         OutfitTryOnViewModel(
@@ -68,7 +74,8 @@ class OutfitTryOnViewModelTest {
             handoff = handoff,
             uploadParts = VtonUploadParts(object : UploadImageCompressor {
                 override suspend fun compress(open: () -> InputStream?): ByteArray = ByteArray(0)
-            })
+            }),
+            avatarRepository = avatarRepository
         )
     }
 
@@ -335,6 +342,164 @@ class OutfitTryOnViewModelTest {
         // 360px row, 10px gap → 175px per button
         assertTrue(ResultButtonLayout.fitsSideBySide(labelWidthPx = 140, rowWidthPx = 360, gapPx = 10, paddingPx = 32))
         assertFalse(ResultButtonLayout.fitsSideBySide(labelWidthPx = 150, rowWidthPx = 360, gapPx = 10, paddingPx = 32))
+    }
+
+    // ---- FR-47 아바타로 입어보기 ----
+
+    @Test
+    fun `with an avatar the outfit tab look goes to the result without a photo step`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        avatarApi.avatar = sampleAvatar
+        vtonApi.quota = 3
+        vtonApi.avatarQuota = 20
+        entry.refresh()
+        assertEquals("이번 주 아바타 입어보기 20 / 20회 남음", entry.weeklyLine())
+
+        entry.open(listOf(coat, shirt, slacks, sneakers), Situation.WORK)
+        viewModel.start()
+
+        // no photo source sheet and no choice: the screen is asked to draw the board for the avatar
+        val asked = viewModel.state.value
+        assertTrue(asked.avatarRequested)
+        assertFalse(asked.showPhotoSource)
+        assertFalse(asked.showAvatarChoice)
+        assertEquals(TryOnMode.AVATAR, asked.activeMode)
+        assertEquals("이번 주 아바타 입어보기 20 / 20회 남음", asked.weeklyLine)
+
+        vtonApi.result = VtonResult("https://img/avatar.png", remainingThisWeek = 19)
+        viewModel.tryOnWithAvatar { byteArrayOf(7, 7) }
+
+        val done = viewModel.state.value
+        assertFalse(done.avatarRequested)
+        assertEquals(OutfitTryOnStep.RESULT, done.step)
+        assertEquals(TryOnMode.AVATAR, done.resultMode)
+        assertEquals("https://img/avatar.png", done.result?.resultImageUrl)
+        // only the avatar count changed
+        assertEquals(19, done.avatarRemainingThisWeek)
+        assertEquals(3, done.remainingThisWeek)
+        assertEquals("다시 만들기 · 19회", OutfitTryOnCopy.retryLabel(done.remainingFor(done.resultMode!!)))
+        assertTrue(vtonApi.outfitCalls.isEmpty())
+
+        val (board, ids, useAvatar) = vtonApi.avatarCalls.single()
+        assertTrue(disposition(board).contains("filename=\"outfit_board.png\""))
+        assertEquals(listOf("coat", "shirt", "slacks", "sneakers"), ids.map(::text))
+        assertEquals("true", Buffer().also { useAvatar.writeTo(it) }.readUtf8())
+    }
+
+    @Test
+    fun `with an avatar the result offers the own photo as a second choice`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        avatarApi.avatar = sampleAvatar
+        vtonApi.quota = 3
+        entry.open(listOf(shirt, slacks), null)
+        viewModel.start()
+        viewModel.tryOnWithAvatar { byteArrayOf(1) }
+        assertEquals(TryOnMode.AVATAR, viewModel.state.value.resultMode)
+
+        // '내 사진으로 입어보기' → the FR-45 photo flow
+        viewModel.requestPhoto()
+        assertTrue(viewModel.state.value.showPhotoSource)
+        viewModel.chooseGallery()
+        viewModel.onLaunchHandled()
+        viewModel.onPersonPhoto { parts() }
+
+        assertEquals(1, vtonApi.outfitCalls.size)
+        assertEquals(TryOnMode.PHOTO, viewModel.state.value.resultMode)
+    }
+
+    @Test
+    fun `without an avatar trying on asks whether to make one or use an own photo`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        entry.open(listOf(shirt, slacks), null)
+        viewModel.start()
+
+        val asked = viewModel.state.value
+        assertEquals(false, asked.hasAvatar)
+        assertTrue(asked.showAvatarChoice)
+        assertFalse(asked.avatarRequested)
+        assertFalse(asked.showPhotoSource)
+
+        // '내 사진으로' → photo source sheet
+        viewModel.requestPhoto()
+        assertFalse(viewModel.state.value.showAvatarChoice)
+        assertTrue(viewModel.state.value.showPhotoSource)
+        viewModel.dismissPhotoSource()
+
+        // '아바타 만들기' → builder; when it comes back the fitting starts on the new avatar
+        viewModel.requestTryOn()
+        assertTrue(viewModel.state.value.showAvatarChoice)
+        viewModel.chooseMakeAvatar()
+        assertFalse(viewModel.state.value.showAvatarChoice)
+        avatarApi.avatar = sampleAvatar
+        viewModel.onAvatarCreated()
+
+        assertEquals(true, viewModel.state.value.hasAvatar)
+        assertTrue(viewModel.state.value.avatarRequested)
+    }
+
+    @Test
+    fun `picking from the closet with an avatar starts the avatar fitting from the start button`() {
+        avatarApi.avatar = sampleAvatar
+        viewModel.start()
+        assertFalse(viewModel.state.value.avatarRequested)
+
+        viewModel.openSlot(ClothesCategory.TOP)
+        viewModel.pick(shirt)
+        viewModel.requestTryOn()
+        assertTrue(viewModel.state.value.avatarRequested)
+
+        // without consent the avatar fitting waits for the dialog like the photo one
+        viewModel.tryOnWithAvatar { byteArrayOf(1) }
+        assertTrue(viewModel.state.value.showConsent)
+        assertTrue(vtonApi.avatarCalls.isEmpty())
+        viewModel.agreeAndContinue()
+        assertEquals(1, vtonApi.avatarCalls.size)
+        assertEquals(OutfitTryOnStep.RESULT, viewModel.state.value.step)
+    }
+
+    @Test
+    fun `avatar weekly limit blocks only the avatar, the photo count stays`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        avatarApi.avatar = sampleAvatar
+        vtonApi.quota = 3
+        vtonApi.avatarQuota = 5
+        entry.open(listOf(shirt), null)
+        viewModel.start()
+        vtonApi.error = httpError(429, "VTON_WEEKLY_LIMIT", FittingCopy.MSG_WEEKLY_LIMIT)
+
+        viewModel.tryOnWithAvatar { byteArrayOf(1) }
+
+        val state = viewModel.state.value
+        assertEquals(0, state.avatarRemainingThisWeek)
+        assertEquals(3, state.remainingThisWeek)
+        assertFalse(state.canStart)
+        viewModel.clearMessage()
+        viewModel.requestTryOn()
+        assertFalse(viewModel.state.value.avatarRequested)
+        assertEquals(FittingCopy.MSG_WEEKLY_LIMIT, viewModel.state.value.message)
+    }
+
+    @Test
+    fun `an avatar removed elsewhere falls back to the choice sheet`() {
+        authApi.consentAt = "2026-12-10T10:00:00"
+        avatarApi.avatar = sampleAvatar
+        entry.open(listOf(shirt), null)
+        viewModel.start()
+        vtonApi.error = httpError(404, "AVATAR_NOT_FOUND", "아직 내 아바타가 없어요.")
+
+        viewModel.tryOnWithAvatar { byteArrayOf(1) }
+
+        assertEquals(false, viewModel.state.value.hasAvatar)
+        assertTrue(viewModel.state.value.showAvatarChoice)
+    }
+
+    @Test
+    fun `avatar result texts and the mirror selfie hint follow the ui spec`() {
+        assertEquals("누구에게 입혀 볼까요?", OutfitTryOnCopy.CHOICE_TITLE)
+        assertEquals("Wearon은 내 체형을 닮은 아바타에 입혀 봐요. 한 번 만들어 두면 계속 써요.", OutfitTryOnCopy.CHOICE_BODY)
+        assertEquals("아바타에 입혀 본 모습이에요. 실제 핏·색과 다를 수 있어요.", OutfitTryOnCopy.AVATAR_RESULT_NOTICE)
+        assertEquals("거울 셀카도 돼요. 몸 전체가 나오게 찍어 주세요.", OutfitTryOnCopy.PHOTO_SOURCE_HINT)
+        assertEquals("내 사진으로 입어보기", OutfitTryOnCopy.RESULT_OWN_PHOTO)
     }
 
     @Test

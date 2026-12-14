@@ -149,10 +149,14 @@ wearon:
   vton:
     # FR-37 사용자당 한 주(월요일 0시~일요일, 한국 시간)에 성공한 가상 피팅 횟수. 넘으면 429 VTON_WEEKLY_LIMIT
     weekly-limit: ${WEARON_VTON_WEEKLY_LIMIT:3}
+    # FR-47 아바타로 입어보기 한도. 내 사진 피팅과 따로 센다. 넘으면 429 VTON_WEEKLY_LIMIT
+    avatar-weekly-limit: ${WEARON_VTON_AVATAR_WEEKLY_LIMIT:20}
     # FR-37 결과 재사용 키에 넣는 엔진·모델. AI 서버와 같은 변수 이름(VTON_ENGINE, VTON_GEMINI_MODEL)과 기본값을 쓴다.
     # 백엔드 환경에도 AI 서버와 같은 값을 넣어야 엔진을 바꿨을 때 옛 엔진 결과를 다시 쓰지 않는다 (docs/adr/0031)
     engine: ${VTON_ENGINE:idm}
     gemini-model: ${VTON_GEMINI_MODEL:gemini-2.5-flash-image}
+    # FR-47 내 사진으로 코디 입어보기(mode=outfit, personKind=photo)에 AI 서버가 쓰는 모델. AI 서버와 같은 이름·기본값
+    photo-model: ${VTON_PHOTO_MODEL:gemini-3-pro-image}
     # 같은 사진으로 만든 결과를 다시 돌려주는 기간
     reuse-ttl: P7D
   avatar:

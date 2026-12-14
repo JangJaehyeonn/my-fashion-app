@@ -1,5 +1,7 @@
 package com.fashionapp.domain.vton;
 
+import com.fashionapp.domain.avatar.Avatar;
+import com.fashionapp.domain.avatar.AvatarService;
 import com.fashionapp.domain.clothes.ClothesRepository;
 import com.fashionapp.domain.event.EventRecorder;
 import com.fashionapp.domain.event.EventType;
@@ -35,15 +37,65 @@ public class VtonService {
     private final VtonWeeklyLimiter weeklyLimiter;
     private final VtonResultCache resultCache;
     private final ClothesRepository clothesRepository;
+    private final VtonAvatarWeeklyLimiter avatarWeeklyLimiter;
+    private final AvatarService avatarService;
 
     // 결과 이미지는 DB에 기록이 없어 vton/{userId}/ 아래에 저장 → 회원 탈퇴 시 prefix로 한꺼번에 삭제
     public static String storageDir(UUID userId) {
         return "vton/" + userId;
     }
 
-    /** FR-37: fittings left this week (null when the counter cannot be read). */
+    /** FR-37: fittings left this week (null when the counter cannot be read). FR-47: plus avatar fittings left. */
     public VtonQuotaResponse quota(UUID userId) {
-        return new VtonQuotaResponse(weeklyLimiter.remaining(userId));
+        return new VtonQuotaResponse(weeklyLimiter.remaining(userId), avatarWeeklyLimiter.remaining(userId));
+    }
+
+    /**
+     * FR-47: outfit fitting on the user's chosen avatar instead of a photo. clothesIds are required and checked like
+     * FR-45 (400 VTON_OUTFIT_INVALID); no chosen avatar is 404 AVATAR_NOT_FOUND. The fitting consent is still needed
+     * because the garment photos go to Google. Counted on the avatar weekly limit, apart from own-photo fittings.
+     */
+    public VtonResponse tryOnAvatar(UUID userId, MultipartFile garmentImage, List<UUID> clothesIds) {
+        requireConsent(userId);
+        if (clothesIds == null || clothesIds.isEmpty()) {
+            throw new CustomException(ErrorCode.VTON_OUTFIT_INVALID);
+        }
+        VtonOutfit.checkRequestedIds(clothesIds);
+        Avatar avatar = avatarService.selected(userId);
+        VtonOutfit outfit = outfitOf(userId, clothesIds);
+
+        // same avatar + same pieces (ids and photos) + same engine/model → earlier result, no call and no count
+        String piecesKey = outfit.piecesKey();
+        Optional<String> reused = resultCache.findAvatar(userId, avatar.getId(), piecesKey);
+        if (reused.isPresent()) {
+            return response(reused.get(), avatarWeeklyLimiter.remaining(userId));
+        }
+
+        avatarWeeklyLimiter.checkAvailable(userId);
+        byte[] avatarImage = avatarService.imageBytes(avatar);
+        AiVtonResponse aiResult = callAi(() -> aiServerClient.virtualTryOnAvatar(avatarImage,
+                AvatarService.contentTypeOf(avatarImage), garmentImage, outfit.garmentDesc()));
+
+        String imageKey = storeResult(userId, aiResult);
+        resultCache.putAvatar(userId, avatar.getId(), piecesKey, imageKey);
+        Integer remaining = avatarWeeklyLimiter.consume(userId);
+
+        eventRecorder.record(userId, EventType.VTON_USED);
+        return response(imageKey, remaining);
+    }
+
+    private void requireConsent(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
+        // 사진을 외부(Google Gemini API)로 보내기 전에 현재 버전 동의를 서버에서 확인 — 앱 화면만 믿지 않음
+        if (!user.hasVtonConsent()) {
+            throw new CustomException(ErrorCode.VTON_CONSENT_REQUIRED);
+        }
+    }
+
+    private String storeResult(UUID userId, AiVtonResponse aiResult) {
+        byte[] resultBytes = Base64.getDecoder().decode(aiResult.getResultImageBase64());
+        return imageStorage.storeBytes(resultBytes, "image/png", "vton", userId);
     }
 
     // AI 서버 호출(수 초~수 분)을 기다리는 동안 DB 커넥션을 붙잡지 않도록 트랜잭션을 걸지 않음 —
@@ -59,12 +111,7 @@ public class VtonService {
      */
     public VtonResponse tryOn(UUID userId, MultipartFile personImage, MultipartFile garmentImage, String garmentDesc,
                               List<UUID> clothesIds) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new CustomException(ErrorCode.USER_NOT_FOUND));
-        // 전신 사진을 외부(Google Gemini API)로 보내기 전에 현재 버전 동의를 서버에서 확인 — 앱 화면만 믿지 않음
-        if (!user.hasVtonConsent()) {
-            throw new CustomException(ErrorCode.VTON_CONSENT_REQUIRED);
-        }
+        requireConsent(userId);
 
         VtonOutfit outfit = outfitOf(userId, clothesIds);
         String outfitKey = outfit == null ? null : outfit.reuseKeyPart();
@@ -84,8 +131,7 @@ public class VtonService {
                 : callAi(() -> aiServerClient.virtualTryOn(personImage, garmentImage, outfit.garmentDesc(),
                         AiServerClient.VTON_MODE_OUTFIT));
 
-        byte[] resultBytes = Base64.getDecoder().decode(aiResult.getResultImageBase64());
-        String imageKey = imageStorage.storeBytes(resultBytes, "image/png", "vton", userId);
+        String imageKey = storeResult(userId, aiResult);
         resultCache.put(userId, person, garment, outfitKey, imageKey);
         // only a successful synthesis uses the weekly limit; failures above throw before this line
         Integer remaining = weeklyLimiter.consume(userId);

@@ -85,10 +85,17 @@ import com.fashionapp.ui.home.OutfitShareViewModel
 import com.fashionapp.ui.theme.WearonColors
 import com.fashionapp.ui.theme.WearonShapes
 
-/** FR-45 '코디 통째로 입어보기': picking → (camera) → result, with the fitting loading view while generating. */
+/**
+ * FR-45 '코디 통째로 입어보기': picking → (camera) → result, with the fitting loading view while generating.
+ * FR-47: with an avatar there is no photo step; without one a sheet offers making one ([onMakeAvatar]) or a photo.
+ * [avatarCreated] is true once the builder opened from here has finished; [onAvatarCreatedHandled] clears it.
+ */
 @Composable
 fun OutfitTryOnScreen(
     onBack: () -> Unit,
+    onMakeAvatar: () -> Unit = {},
+    avatarCreated: Boolean = false,
+    onAvatarCreatedHandled: () -> Unit = {},
     viewModel: OutfitTryOnViewModel = hiltViewModel(),
     shareViewModel: OutfitShareViewModel = hiltViewModel()
 ) {
@@ -130,6 +137,27 @@ fun OutfitTryOnScreen(
         viewModel.onLaunchHandled()
     }
 
+    // FR-47: the board is drawn here (it needs a Context) and sent for the avatar
+    LaunchedEffect(state.avatarRequested) {
+        if (state.avatarRequested) viewModel.tryOnWithAvatar(context)
+    }
+    LaunchedEffect(avatarCreated) {
+        if (avatarCreated) {
+            onAvatarCreatedHandled()
+            viewModel.onAvatarCreated()
+        }
+    }
+
+    if (state.showAvatarChoice) {
+        AvatarChoiceSheet(
+            onMakeAvatar = {
+                viewModel.chooseMakeAvatar()
+                onMakeAvatar()
+            },
+            onOwnPhoto = viewModel::requestPhoto,
+            onDismiss = viewModel::dismissAvatarChoice
+        )
+    }
     if (state.showConsent) {
         VtonConsentDialog(
             isSaving = state.isSavingConsent,
@@ -190,7 +218,8 @@ fun OutfitTryOnScreen(
                 state.isProcessing -> ProcessingView()
                 state.step == OutfitTryOnStep.RESULT && state.result != null -> ResultView(
                     state = state,
-                    onRetry = viewModel::requestPhoto,
+                    onRetry = viewModel::retry,
+                    onOwnPhoto = viewModel::requestPhoto,
                     onShare = {
                         state.result?.let { result ->
                             shareViewModel.openTryOn(state.resultPieces, result.resultImageUrl, state.situation)
@@ -250,15 +279,15 @@ private fun PickView(state: OutfitTryOnState, viewModel: OutfitTryOnViewModel) {
 
         Spacer(Modifier.height(20.dp))
         GradientButton(
-            onClick = viewModel::requestPhoto,
+            onClick = viewModel::requestTryOn,
             enabled = state.canStart,
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Text(OutfitTryOnCopy.startLabel(state.selection.count), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
-        state.remainingThisWeek?.let { remaining ->
+        state.weeklyLine?.let { line ->
             Spacer(Modifier.height(8.dp))
-            Text(FittingCopy.remainingLabel(remaining), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
+            Text(line, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
         }
         Spacer(Modifier.height(10.dp))
         Text(FittingCopy.TRANSFER_NOTICE, fontSize = 12.sp, color = WearonColors.SubText)
@@ -374,6 +403,8 @@ private fun PhotoSourceSheet(onCamera: () -> Unit, onGallery: () -> Unit, onDism
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // FR-47: own photos are often mirror selfies
+            Text(OutfitTryOnCopy.PHOTO_SOURCE_HINT, fontSize = 13.sp, color = WearonColors.SubText)
             GradientButton(onClick = onCamera, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(OutfitTryOnCopy.SOURCE_CAMERA, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -385,6 +416,34 @@ private fun PhotoSourceSheet(onCamera: () -> Unit, onGallery: () -> Unit, onDism
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = WearonColors.Ink)
             ) {
                 Text(OutfitTryOnCopy.SOURCE_GALLERY, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** FR-47 "누구에게 입혀 볼까요?": no avatar yet — make one (FR-46) or use an own photo. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AvatarChoiceSheet(onMakeAvatar: () -> Unit, onOwnPhoto: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = WearonColors.White) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(OutfitTryOnCopy.CHOICE_TITLE, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+            Text(OutfitTryOnCopy.CHOICE_BODY, fontSize = 14.sp, lineHeight = 20.sp, color = WearonColors.SubText)
+            Spacer(Modifier.height(4.dp))
+            GradientButton(onClick = onMakeAvatar, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(OutfitTryOnCopy.CHOICE_MAKE_AVATAR, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            OutlinedButton(
+                onClick = onOwnPhoto,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = WearonShapes.Card,
+                border = BorderStroke(1.dp, WearonColors.Ink),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = WearonColors.Ink)
+            ) {
+                Text(OutfitTryOnCopy.CHOICE_OWN_PHOTO, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -405,8 +464,10 @@ private fun ProcessingView() {
 }
 
 @Composable
-private fun ResultView(state: OutfitTryOnState, onRetry: () -> Unit, onShare: () -> Unit) {
+private fun ResultView(state: OutfitTryOnState, onRetry: () -> Unit, onOwnPhoto: () -> Unit, onShare: () -> Unit) {
     val result = state.result ?: return
+    val mode = state.resultMode ?: TryOnMode.PHOTO
+    val remaining = state.remainingFor(mode)
     Column(
         Modifier
             .fillMaxSize()
@@ -426,14 +487,34 @@ private fun ResultView(state: OutfitTryOnState, onRetry: () -> Unit, onShare: ()
         Spacer(Modifier.height(8.dp))
         OutfitNameChips(state.resultPieces)
         Spacer(Modifier.height(12.dp))
-        Text(OutfitTryOnCopy.RESULT_NOTICE, fontSize = 12.sp, lineHeight = 18.sp, color = WearonColors.SubText)
+        Text(
+            if (mode == TryOnMode.AVATAR) OutfitTryOnCopy.AVATAR_RESULT_NOTICE else OutfitTryOnCopy.RESULT_NOTICE,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+            color = WearonColors.SubText
+        )
         Spacer(Modifier.height(20.dp))
         ResultButtons(
-            retryLabel = OutfitTryOnCopy.retryLabel(state.remainingThisWeek),
-            retryEnabled = state.remainingThisWeek != 0,
+            retryLabel = OutfitTryOnCopy.retryLabel(remaining),
+            retryEnabled = remaining != 0,
             onRetry = onRetry,
             onShare = onShare
         )
+        if (mode == TryOnMode.AVATAR) {
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = onOwnPhoto, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                Text(OutfitTryOnCopy.RESULT_OWN_PHOTO, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = WearonColors.Ink)
+            }
+            remaining?.let {
+                Text(
+                    OutfitTryOnCopy.avatarWeeklyLine(it),
+                    fontSize = 12.sp,
+                    color = WearonColors.SubText,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }
 

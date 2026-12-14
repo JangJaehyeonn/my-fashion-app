@@ -27,6 +27,9 @@ public class AiServerClient {
 
     public static final String VTON_MODE_SINGLE = "single";
     public static final String VTON_MODE_OUTFIT = "outfit";
+    // FR-47: who is in the person image
+    public static final String VTON_PERSON_PHOTO = "photo";
+    public static final String VTON_PERSON_AVATAR = "avatar";
 
     private final RestClient restClient;
     // 가상 피팅 전용 — read 타임아웃이 일반 호출보다 김 (RestClientConfig 참고)
@@ -99,28 +102,60 @@ public class AiServerClient {
         return virtualTryOn(personImage, garmentImage, garmentDesc, VTON_MODE_SINGLE);
     }
 
-    /** FR-45: mode "outfit" tells the AI server the garment image is an outfit board with several pieces. */
+    /**
+     * FR-45: mode "outfit" tells the AI server the garment image is an outfit board with several pieces.
+     * FR-47: the person image is the user's own photo (personKind=photo).
+     */
     public CompletableFuture<AiVtonResponse> virtualTryOn(MultipartFile personImage, MultipartFile garmentImage,
                                                           String garmentDesc, String mode) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 MultipartBodyBuilder builder = new MultipartBodyBuilder();
                 addImagePart(builder, "person_image", personImage);
-                addImagePart(builder, "garment_image", garmentImage);
-                builder.part("garment_desc", garmentDesc != null ? garmentDesc : "");
-                builder.part("mode", mode != null ? mode : VTON_MODE_SINGLE);
-
-                return vtonRestClient.post()
-                        .uri(aiServerUrl + "/ai/vton")
-                        .contentType(MediaType.MULTIPART_FORM_DATA)
-                        .body(builder.build())
-                        .retrieve()
-                        .body(AiVtonResponse.class);
-
+                return postVton(builder, garmentImage, garmentDesc, mode, VTON_PERSON_PHOTO);
             } catch (IOException | RestClientException e) {
                 throw toAiException("VTON", e);
             }
         }, aiServerExecutor);
+    }
+
+    /** FR-47: outfit fitting on the user's stored avatar image (personKind=avatar, mode=outfit). */
+    public CompletableFuture<AiVtonResponse> virtualTryOnAvatar(byte[] avatarImage, String avatarContentType,
+                                                                MultipartFile garmentImage, String garmentDesc) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                MultipartBodyBuilder builder = new MultipartBodyBuilder();
+                addBytesPart(builder, "person_image", avatarImage, "avatar.png", avatarContentType);
+                return postVton(builder, garmentImage, garmentDesc, VTON_MODE_OUTFIT, VTON_PERSON_AVATAR);
+            } catch (IOException | RestClientException e) {
+                throw toAiException("VTON", e);
+            }
+        }, aiServerExecutor);
+    }
+
+    private AiVtonResponse postVton(MultipartBodyBuilder builder, MultipartFile garmentImage, String garmentDesc,
+                                    String mode, String personKind) throws IOException {
+        addImagePart(builder, "garment_image", garmentImage);
+        builder.part("garment_desc", garmentDesc != null ? garmentDesc : "");
+        builder.part("mode", mode != null ? mode : VTON_MODE_SINGLE);
+        builder.part("personKind", personKind);
+        return vtonRestClient.post()
+                .uri(aiServerUrl + "/ai/vton")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(builder.build())
+                .retrieve()
+                .body(AiVtonResponse.class);
+    }
+
+    private static void addBytesPart(MultipartBodyBuilder builder, String name, byte[] bytes, String filename,
+                                     String contentType) {
+        ByteArrayResource resource = new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() { return filename; }
+        };
+        builder.part(name, resource)
+                .filename(filename)
+                .contentType(MediaType.parseMediaType(contentType));
     }
 
     /** FR-46: avatar candidates (Gemini, several images in parallel) — uses the long fitting timeout. */
