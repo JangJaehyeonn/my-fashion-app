@@ -241,7 +241,7 @@ fun HomeScreen(
                 HomeClosetStatus.FAILED -> {
                     Spacer(Modifier.height(24.dp))
                     LoadFailedNotice(
-                        HomeViewModel.MSG_CLOSET_FAILED,
+                        closet.notice,
                         onRetry = viewModel::loadCloset,
                         modifier = Modifier.padding(horizontal = 20.dp)
                     )
@@ -304,6 +304,7 @@ private fun RecommendSection(
     val looks by viewModel.looks.collectAsState()
     val isRecommending by viewModel.isRecommending.collectAsState()
     val recommendFailed by viewModel.recommendFailed.collectAsState()
+    val recommendNotice by viewModel.recommendNotice.collectAsState()
     Column {
             Spacer(Modifier.height(28.dp))
             Text(
@@ -346,7 +347,7 @@ private fun RecommendSection(
                 // FR-39: a failed recommendation is not "no looks"
                 Spacer(Modifier.height(24.dp))
                 LoadFailedNotice(
-                    HomeViewModel.MSG_RECOMMEND_FAILED_NOTICE,
+                    recommendNotice,
                     onRetry = viewModel::recommend,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )

@@ -32,8 +32,15 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import com.fashionapp.ui.common.NetworkErrors
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import retrofit2.HttpException
+import retrofit2.Response
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -533,6 +540,70 @@ class ClosetViewModelTest {
         assertNull(vm.message.value)
     }
 
+    // ---- FR-39 (#173): connection wording, no "0" counts while the closet is unknown
+
+    @Test
+    fun `a failed load shows no zero counts and the title without a number`() = runTest(dispatcher) {
+        val vm = offline()
+        vm.title.launchIn(backgroundScope)
+        advanceUntilIdle()
+
+        assertTrue(vm.countByCategory.value.isEmpty())
+        assertEquals("옷장", vm.title.value)
+        assertEquals(ClosetList.MSG_LOAD_FAILED, vm.loadNotice.value)
+        // Chips and the sort row read "—" for an unknown count
+        assertEquals("—", ClosetList.countText(vm.countByCategory.value[null]))
+    }
+
+    @Test
+    fun `a lost connection says so in the failure notice`() = runTest(dispatcher) {
+        clothesApi.listError = UnknownHostException("offline")
+        val vm = loaded()
+
+        assertEquals(ClosetBody.FAILED, vm.body.value)
+        assertEquals("인터넷 연결을 확인하고 다시 시도해 주세요.", vm.loadNotice.value)
+    }
+
+    @Test
+    fun `a server error says the server is unstable, and the counts come back after a retry`() = runTest(dispatcher) {
+        clothesApi.listError = HttpException(
+            Response.error<Any>(500, "{}".toResponseBody("application/json".toMediaType()))
+        )
+        val vm = loaded()
+        vm.title.launchIn(backgroundScope)
+        advanceUntilIdle()
+        assertEquals("서버가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.", vm.loadNotice.value)
+        assertEquals("옷장", vm.title.value)
+
+        clothesApi.listError = null
+        vm.retry()
+        advanceUntilIdle()
+
+        assertEquals(5, vm.countByCategory.value[null])
+        assertEquals(0, vm.countByCategory.value[ClothesCategory.OUTER])
+        assertEquals("옷장 5", vm.title.value)
+    }
+
+    @Test
+    fun `a failed reload with pieces shown keeps the counts and toasts the connection line`() = runTest(dispatcher) {
+        val vm = loaded()
+        clothesApi.listError = SocketTimeoutException("timeout")
+
+        vm.loadClothes()
+        advanceUntilIdle()
+
+        assertEquals(5, vm.countByCategory.value[null])
+        assertEquals(NetworkErrors.MSG_NETWORK, vm.message.value)
+    }
+
+    @Test
+    fun `an empty closet that loaded counts zero`() {
+        assertEquals(0, ClosetList.countsOrEmpty(emptyList(), ClosetLoadState.SUCCESS)[null])
+        assertTrue(ClosetList.countsOrEmpty(emptyList(), ClosetLoadState.LOADING).isEmpty())
+        assertTrue(ClosetList.countsOrEmpty(emptyList(), ClosetLoadState.FAILED).isEmpty())
+        assertEquals("옷장 0", ClosetList.title(0))
+    }
+
     @Test
     fun `retry after a failure fills the closet`() = runTest(dispatcher) {
         val vm = offline()
@@ -842,6 +913,7 @@ private class ClosetFakeClothesApi : ClothesApi {
     var failSummary = false
     var failStatus = false
     var failList = false
+    var listError: Throwable? = null
     var listCalls = 0
     var summary = ClosetSummary(comboCount = 12)
     val statusRequests = mutableListOf<ClothesStatusRequest>()
@@ -870,6 +942,7 @@ private class ClosetFakeClothesApi : ClothesApi {
 
     override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
         listCalls++
+        listError?.let { throw it }
         if (failList) throw RuntimeException("network")
         return ApiResponse(true, clothes, null)
     }

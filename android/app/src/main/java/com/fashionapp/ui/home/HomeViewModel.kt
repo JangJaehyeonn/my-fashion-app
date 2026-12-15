@@ -16,6 +16,7 @@ import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.OutfitRepository
 import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.ui.common.ComboHint
+import com.fashionapp.ui.common.NetworkErrors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +73,10 @@ class HomeViewModel @Inject constructor(
     private val _recommendFailed = MutableStateFlow(false)
     val recommendFailed = _recommendFailed.asStateFlow()
 
+    // FR-39 (#173): the notice text of that failure (connection, server or the generic wording)
+    private val _recommendNotice = MutableStateFlow(MSG_RECOMMEND_FAILED_NOTICE)
+    val recommendNotice = _recommendNotice.asStateFlow()
+
     private val _isCreatingSample = MutableStateFlow(false)
     val isCreatingSample = _isCreatingSample.asStateFlow()
 
@@ -98,7 +103,9 @@ class HomeViewModel @Inject constructor(
             if (_closet.value.status == HomeClosetStatus.FAILED) _closet.value = HomeCloset(HomeClosetStatus.LOADING)
             clothesRepository.getMyClothes()
                 .onSuccess { clothes -> _closet.value = closetOf(clothes, clothesRepository.getSummary().getOrNull()) }
-                .onFailure { _closet.value = HomeCloset(HomeClosetStatus.FAILED) }
+                .onFailure { e ->
+                    _closet.value = HomeCloset(HomeClosetStatus.FAILED, notice = NetworkErrors.messageOf(e, MSG_CLOSET_FAILED))
+                }
         }
     }
 
@@ -205,7 +212,10 @@ class HomeViewModel @Inject constructor(
             return error.message ?: MSG_NONE_AVAILABLE
         }
         _recommendFailed.value = true
-        return MSG_RECOMMEND_FAILED
+        // FR-39 (#173): connection and server failures say so; the body was read above, so only the code is used here
+        val reason = NetworkErrors.connectionMessage(e)
+        _recommendNotice.value = reason ?: MSG_RECOMMEND_FAILED_NOTICE
+        return reason ?: MSG_RECOMMEND_FAILED
     }
 
     fun clearError() { _errorMessage.value = null }
@@ -240,4 +250,9 @@ enum class HomeClosetStatus {
     READY
 }
 
-data class HomeCloset(val status: HomeClosetStatus, val hint: String? = null)
+/** [notice] is the FAILED notice text (FR-39 #173: connection, server or the generic wording). */
+data class HomeCloset(
+    val status: HomeClosetStatus,
+    val hint: String? = null,
+    val notice: String = HomeViewModel.MSG_CLOSET_FAILED
+)

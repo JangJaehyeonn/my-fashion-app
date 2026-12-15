@@ -88,6 +88,9 @@ fun MyPageScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val profileFailed by viewModel.profileFailed.collectAsState()
     val summaryFailed by summaryViewModel.failed.collectAsState()
+    val profileNotice by viewModel.profileNotice.collectAsState()
+    val summaryNotice by summaryViewModel.notice.collectAsState()
+    val showBodyProfileCard by viewModel.showBodyProfileCard.collectAsState()
     val isDeleting by viewModel.isDeleting.collectAsState()
     val deleteError by viewModel.deleteError.collectAsState()
     val context = LocalContext.current
@@ -235,7 +238,7 @@ fun MyPageScreen(
             } else {
                 // FR-39: a failed load is not an empty profile or empty month: a notice with "다시 시도"
                 if (profileFailed) {
-                    LoadFailedNotice(MSG_PROFILE_FAILED, onRetry = viewModel::loadProfile)
+                    LoadFailedNotice(profileNotice, onRetry = viewModel::loadProfile)
                 } else {
                     ProfileHeader(
                         nickname = profile?.nickname ?: "사용자",
@@ -246,7 +249,7 @@ fun MyPageScreen(
                 }
                 Spacer(Modifier.height(20.dp))
                 if (summaryFailed) {
-                    LoadFailedNotice(MySummaryViewModel.MSG_LOAD_FAILED, onRetry = summaryViewModel::load)
+                    LoadFailedNotice(summaryNotice, onRetry = summaryViewModel::load)
                 } else {
                     MonthSummaryRow(monthSummary)
                 }
@@ -254,8 +257,11 @@ fun MyPageScreen(
                     Spacer(Modifier.height(20.dp))
                     BoughtList(boughtRows)
                 }
-                Spacer(Modifier.height(24.dp))
-                BodyProfileCard(profile = profile, onEdit = onEditBodyProfile)
+                // FR-39 (#173): no card (and no "설정하기") without a loaded profile
+                if (showBodyProfileCard) {
+                    Spacer(Modifier.height(24.dp))
+                    BodyProfileCard(profile = profile, onEdit = onEditBodyProfile)
+                }
             }
 
             Spacer(Modifier.height(24.dp))

@@ -183,6 +183,22 @@ object ClosetList {
         else -> "착용 ${count}회"
     }
 
+    /** FR-39 (#173): shown in place of a count the app does not know. */
+    const val UNKNOWN_COUNT = "—"
+
+    /**
+     * FR-39 (#173): counts only once the closet is known (a load succeeded or pieces are shown).
+     * A failed or unfinished first load gives an empty map, so nothing reads as "0".
+     */
+    fun countsOrEmpty(clothes: List<Clothes>, state: ClosetLoadState): Map<ClothesCategory?, Int> =
+        if (state == ClosetLoadState.SUCCESS || clothes.isNotEmpty()) countByCategory(clothes) else emptyMap()
+
+    /** Title "옷장 N"; "옷장" alone while the total is unknown. */
+    fun title(total: Int?): String = if (total == null) "옷장" else "옷장 $total"
+
+    /** Chip and sort row number; [UNKNOWN_COUNT] while unknown. */
+    fun countText(count: Int?): String = count?.toString() ?: UNKNOWN_COUNT
+
     fun countByCategory(clothes: List<Clothes>): Map<ClothesCategory?, Int> = buildMap {
         put(null, clothes.size)
         ClothesCategory.entries.forEach { c -> put(c, clothes.count { it.category == c }) }

@@ -18,6 +18,7 @@ import com.fashionapp.data.repository.ProductPageRepository
 import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.data.repository.WearRepository
 import com.fashionapp.ui.common.ComboHint
+import com.fashionapp.ui.common.NetworkErrors
 import com.fashionapp.ui.onboarding.PickedPhoto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -99,19 +100,29 @@ class ClosetViewModel @Inject constructor(
     private val _isDeletingSamples = MutableStateFlow(false)
     val isDeletingSamples = _isDeletingSamples.asStateFlow()
 
+    // FR-19: result of the last closet list request; a failure is not an empty closet
+    private val _loadState = MutableStateFlow(ClosetLoadState.LOADING)
+    val loadState = _loadState.asStateFlow()
+
+    // FR-39 (#173): failure notice text (connection, server or the generic wording)
+    private val _loadNotice = MutableStateFlow(ClosetList.MSG_LOAD_FAILED)
+    val loadNotice = _loadNotice.asStateFlow()
+
+    /** Chip counts; empty (shown as "—", never 0) while the closet is unknown (FR-39 #173). */
     val countByCategory: StateFlow<Map<ClothesCategory?, Int>> =
-        _clothes.map { ClosetList.countByCategory(it) }
+        combine(_clothes, _loadState) { clothes, state -> ClosetList.countsOrEmpty(clothes, state) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** FR-39 (#173): "옷장 N", or "옷장" alone while the closet is unknown. */
+    val title: StateFlow<String> =
+        countByCategory.map { ClosetList.title(it[null]) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ClosetList.title(null))
 
     // Server totals; null until loaded (or when the request fails, the cell shows "-")
     private val _comboCount = MutableStateFlow<Int?>(null)
     // FR-39: required kinds the closet has none of, from the server summary
     private val _missingForCombo = MutableStateFlow<List<ClothesCategory>>(emptyList())
     private val _monthWearCount = MutableStateFlow<Int?>(null)
-
-    // FR-19: result of the last closet list request; a failure is not an empty closet
-    private val _loadState = MutableStateFlow(ClosetLoadState.LOADING)
-    val loadState = _loadState.asStateFlow()
 
     val summary: StateFlow<ClosetSummaryRow> =
         combine(_clothes, _comboCount, _monthWearCount, _today, _loadState) { clothes, combos, month, today, state ->
@@ -176,10 +187,14 @@ class ClosetViewModel @Inject constructor(
                     if (ClosetList.laundryCount(clothes) == 0) _laundryOnly.value = false
                     _loadState.value = ClosetLoadState.SUCCESS
                 }
-                .onFailure {
+                .onFailure { e ->
+                    val notice = NetworkErrors.messageOf(e, ClosetList.MSG_LOAD_FAILED)
+                    _loadNotice.value = notice
                     _loadState.value = ClosetLoadState.FAILED
                     // The failure notice covers an empty screen; a kept list only gets a toast
-                    if (_clothes.value.isNotEmpty()) _message.value = "${ClosetList.MSG_LOAD_FAILED}."
+                    if (_clothes.value.isNotEmpty()) {
+                        _message.value = if (notice == ClosetList.MSG_LOAD_FAILED) "$notice." else notice
+                    }
                 }
         }
         loadSummary()

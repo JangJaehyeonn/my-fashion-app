@@ -146,6 +146,21 @@ class MySummaryViewModelTest {
     }
 
     @Test
+    fun `FR-39 a lost connection or a server error says so in the month notice`() = runTest(dispatcher) {
+        wearApi.error = java.io.IOException("closed")
+        vm.load()
+        advanceUntilIdle()
+        assertTrue(vm.failed.value)
+        assertEquals("인터넷 연결을 확인하고 다시 시도해 주세요.", vm.notice.value)
+
+        wearApi.error = null
+        wearApi.fail = true
+        vm.load()
+        advanceUntilIdle()
+        assertEquals(MySummaryViewModel.MSG_LOAD_FAILED, vm.notice.value)
+    }
+
+    @Test
     fun `a failed refresh after a success keeps the values without the notice`() = runTest(dispatcher) {
         vm.load()
         advanceUntilIdle()
@@ -162,8 +177,10 @@ class MySummaryViewModelTest {
 private class FakeMyWearApi : WearApi {
     var month = 0
     var fail = false
+    var error: Throwable? = null
 
     override suspend fun getSummary(): ApiResponse<WearSummary> {
+        error?.let { throw it }
         if (fail) throw RuntimeException("network")
         return ApiResponse(true, WearSummary(weekCount = 0, monthCount = month), null)
     }

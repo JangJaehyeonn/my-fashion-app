@@ -23,6 +23,9 @@ import com.fashionapp.data.repository.OutfitRepository
 import com.fashionapp.data.repository.SampleClosetRepository
 import com.fashionapp.ui.closet.FakeSampleClosetApi
 import com.fashionapp.ui.common.ComboHint
+import com.fashionapp.ui.common.NetworkErrors
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -186,6 +189,71 @@ class HomeViewModelTest {
 
         assertFalse(vm.recommendFailed.value)
         assertEquals(1, vm.looks.value.size)
+    }
+
+    // ---- FR-39 (#173): connection and server wording
+
+    @Test
+    fun `a closet load without a connection says so in the notice`() = runTest(dispatcher) {
+        clothesApi.listError = UnknownHostException("offline")
+        val vm = loaded()
+        advanceUntilIdle()
+
+        assertEquals(HomeClosetStatus.FAILED, vm.closet.value.status)
+        assertEquals("인터넷 연결을 확인하고 다시 시도해 주세요.", vm.closet.value.notice)
+    }
+
+    @Test
+    fun `other closet load failures keep the existing notice`() = runTest(dispatcher) {
+        clothesApi.failList = true
+        val vm = loaded()
+        advanceUntilIdle()
+
+        assertEquals(HomeViewModel.MSG_CLOSET_FAILED, vm.closet.value.notice)
+    }
+
+    @Test
+    fun `a recommendation the server failed says the server is unstable`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top, pants, shoes)
+        outfitApi.recommendError = HttpException(
+            Response.error<Any>(503, """{"success":false,"message":"x"}""".toResponseBody("application/json".toMediaType()))
+        )
+        val vm = loaded()
+        advanceUntilIdle()
+
+        vm.recommend()
+        advanceUntilIdle()
+
+        assertTrue(vm.recommendFailed.value)
+        assertEquals("서버가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.", vm.recommendNotice.value)
+        assertEquals(NetworkErrors.MSG_SERVER, vm.errorMessage.value)
+    }
+
+    @Test
+    fun `a recommendation that timed out asks to check the connection`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top, pants, shoes)
+        outfitApi.recommendError = SocketTimeoutException("timeout")
+        val vm = loaded()
+        advanceUntilIdle()
+
+        vm.recommend()
+        advanceUntilIdle()
+
+        assertEquals(NetworkErrors.MSG_NETWORK, vm.recommendNotice.value)
+        assertEquals(NetworkErrors.MSG_NETWORK, vm.errorMessage.value)
+    }
+
+    @Test
+    fun `other recommendation failures keep the existing notice`() = runTest(dispatcher) {
+        clothesApi.clothes = listOf(top, pants, shoes)
+        outfitApi.recommendError = RuntimeException("boom")
+        val vm = loaded()
+        advanceUntilIdle()
+
+        vm.recommend()
+        advanceUntilIdle()
+
+        assertEquals(HomeViewModel.MSG_RECOMMEND_FAILED_NOTICE, vm.recommendNotice.value)
     }
 
     @Test
@@ -417,12 +485,14 @@ private class FakeHomeClothesApi : ClothesApi {
 
     var clothes: List<Clothes> = emptyList()
     var failList = false
+    var listError: Throwable? = null
     var listCalls = 0
     // null = the summary request fails
     var summary: ClosetSummary? = null
 
     override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
         listCalls++
+        listError?.let { throw it }
         if (failList) throw RuntimeException("network")
         return ApiResponse(true, clothes, null)
     }

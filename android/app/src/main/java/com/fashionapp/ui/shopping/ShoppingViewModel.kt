@@ -8,6 +8,7 @@ import com.fashionapp.data.model.PurchaseRecord
 import com.fashionapp.data.repository.ClothesRepository
 import com.fashionapp.data.repository.PurchaseCheckRepository
 import com.fashionapp.ui.common.ComboHint
+import com.fashionapp.ui.common.NetworkErrors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +49,10 @@ data class ShoppingHomeState(
     val summaryFailed: Boolean = false,
     /** FR-39: the recent checks have never loaded because the request failed (not "no checks"). */
     val historyFailed: Boolean = false,
-    val historyLoaded: Boolean = false
+    val historyLoaded: Boolean = false,
+    /** FR-39 (#173): notice texts while [summaryFailed] / [historyFailed] (connection, server or the generic wording). */
+    val summaryNotice: String = ShoppingViewModel.MSG_SUMMARY_FAILED,
+    val historyNotice: String = ShoppingViewModel.MSG_HISTORY_FAILED
 ) {
     /** FR-39: something failed and is shown as a notice; the tab reloads when it shows again. */
     val hasFailure: Boolean
@@ -89,7 +93,10 @@ class ShoppingViewModel @Inject constructor(
             val clothesResult = clothes.await()
             val summaryResult = summary.await()
             val historyResult = history.await()
-            val failed = listOf(clothesResult, summaryResult, historyResult).any { it.isFailure }
+            // FR-39 (#173): the error body can be read once, so each failure's wording is worked out once here
+            val summaryReason = (clothesResult.exceptionOrNull() ?: summaryResult.exceptionOrNull())
+                ?.let { NetworkErrors.messageOf(it, MSG_SUMMARY_FAILED) }
+            val historyReason = historyResult.exceptionOrNull()?.let { NetworkErrors.messageOf(it, MSG_HISTORY_FAILED) }
             _state.update { current ->
                 val closetCount = clothesResult.getOrNull()?.size ?: current.closetCount
                 val comboCount = summaryResult.getOrNull()?.comboCount ?: current.comboCount
@@ -100,10 +107,12 @@ class ShoppingViewModel @Inject constructor(
                     comboCount = comboCount,
                     missingForCombo = summaryResult.getOrNull()?.missing ?: current.missingForCombo,
                     recentChecks = historyResult.getOrNull()?.map { toRow(it) } ?: current.recentChecks,
-                    errorMessage = if (failed) MSG_LOAD_FAILED else null,
+                    errorMessage = toastOf(summaryReason, historyReason),
                     summaryFailed = closetCount == null || comboCount == null,
                     historyFailed = !historyLoaded,
-                    historyLoaded = historyLoaded
+                    historyLoaded = historyLoaded,
+                    summaryNotice = summaryReason ?: MSG_SUMMARY_FAILED,
+                    historyNotice = historyReason ?: MSG_HISTORY_FAILED
                 )
             }
         }
@@ -115,6 +124,13 @@ class ShoppingViewModel @Inject constructor(
     }
 
     fun clearError() = _state.update { it.copy(errorMessage = null) }
+
+    /** Toast after a load: the connection or server wording when that was the cause, else the generic line. */
+    private fun toastOf(vararg reasons: String?): String? {
+        val failed = reasons.filterNotNull()
+        if (failed.isEmpty()) return null
+        return failed.firstOrNull { it == NetworkErrors.MSG_NETWORK || it == NetworkErrors.MSG_SERVER } ?: MSG_LOAD_FAILED
+    }
 
     private fun toRow(record: PurchaseRecord): RecentCheckRow {
         val bought = record.decision == PurchaseDecision.BOUGHT

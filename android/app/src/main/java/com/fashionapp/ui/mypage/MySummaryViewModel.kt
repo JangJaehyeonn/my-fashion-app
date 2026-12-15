@@ -6,6 +6,7 @@ import com.fashionapp.data.model.PurchaseDecision
 import com.fashionapp.data.model.PurchaseRecord
 import com.fashionapp.data.repository.PurchaseCheckRepository
 import com.fashionapp.data.repository.WearRepository
+import com.fashionapp.ui.common.NetworkErrors
 import com.fashionapp.ui.purchase.PurchaseResultFormatter.won
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
@@ -47,19 +48,27 @@ class MySummaryViewModel @Inject constructor(
     private val _failed = MutableStateFlow(false)
     val failed = _failed.asStateFlow()
 
+    // FR-39 (#173): notice text while failed (connection, server or the generic wording)
+    private val _notice = MutableStateFlow(MSG_LOAD_FAILED)
+    val notice = _notice.asStateFlow()
+
     /** Called whenever the my tab shows. A failed part keeps its previous value. */
     fun load() {
         viewModelScope.launch {
             val wear = async { wearRepository.getSummary() }
             val purchase = async { purchaseCheckRepository.summary() }
             val history = async { purchaseCheckRepository.history() }
+            val wearResult = wear.await()
+            val purchaseResult = purchase.await()
             val current = _summary.value
             val next = MonthSummaryUi(
-                wearText = wear.await().getOrNull()?.let { "${it.monthCount}회" } ?: current.wearText,
-                checkText = purchase.await().getOrNull()?.let { "${it.monthCount}회" } ?: current.checkText,
-                plusText = purchase.await().getOrNull()?.let { "+${it.monthPlus}개" } ?: current.plusText
+                wearText = wearResult.getOrNull()?.let { "${it.monthCount}회" } ?: current.wearText,
+                checkText = purchaseResult.getOrNull()?.let { "${it.monthCount}회" } ?: current.checkText,
+                plusText = purchaseResult.getOrNull()?.let { "+${it.monthPlus}개" } ?: current.plusText
             )
             _summary.value = next
+            (wearResult.exceptionOrNull() ?: purchaseResult.exceptionOrNull())
+                ?.let { _notice.value = NetworkErrors.messageOf(it, MSG_LOAD_FAILED) }
             _failed.value = next.wearText == null || next.checkText == null || next.plusText == null
             history.await().onSuccess { records -> _bought.value = records.mapNotNull(::toBoughtRow) }
         }

@@ -15,6 +15,7 @@ import com.fashionapp.data.repository.FittingGarmentHandoff
 import com.fashionapp.data.repository.OutfitTryOnHandoff
 import com.fashionapp.data.repository.PurchaseCheckRepository
 import com.fashionapp.data.repository.ResultShareReporter
+import com.fashionapp.ui.common.NetworkErrors
 import com.fashionapp.ui.navigation.FakeEventApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -337,6 +338,26 @@ class PurchaseResultViewModelTest {
             advanceUntilIdle()
             assertEquals(error.toString(), message, vm.state.value.errorMessage)
             assertEquals(PurchaseStage.CONFIRM, vm.state.value.stage)
+        }
+    }
+
+    @Test
+    fun `FR-39 compare failures use the shared connection and server lines`() = runTest(dispatcher) {
+        val cases = listOf(
+            UnknownHostException("offline") to "인터넷 연결을 확인하고 다시 시도해 주세요.",
+            java.net.ConnectException("refused") to NetworkErrors.MSG_NETWORK,
+            httpError(500, null, "Internal Server Error") to "서버가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.",
+            httpError(502) to NetworkErrors.MSG_SERVER,
+            RuntimeException("boom") to PurchaseCheckViewModel.MSG_CHECK_FAILED
+        )
+        cases.forEach { (error, message) ->
+            api.fail = error
+            val vm = viewModel()
+            vm.onPhotoPicked { ByteArrayInputStream(original) }
+            advanceUntilIdle()
+            vm.compare()
+            advanceUntilIdle()
+            assertEquals(error.toString(), message, vm.state.value.errorMessage)
         }
     }
 

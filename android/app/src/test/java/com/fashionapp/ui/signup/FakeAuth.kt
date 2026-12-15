@@ -75,7 +75,11 @@ internal class FakeAuthApi : AuthApi {
     var profile: UserProfile? = null
     val loginRequests = mutableListOf<LoginRequest>()
 
+    /** When set, getMyProfile throws it (e.g. an IOException for a lost connection). */
+    var profileError: Throwable? = null
+
     override suspend fun getMyProfile(): ApiResponse<UserProfile> {
+        profileError?.let { throw it }
         profile?.let { return ApiResponse(true, it, null) }
         val id = profileId ?: throw httpError(401, "unauthorized")
         return ApiResponse(true, testProfile.copy(id = id, ageConfirmedAt = null), null)
