@@ -148,7 +148,8 @@ internal fun CategoryChips(
         }
         CATEGORY_CHIPS.forEach { category ->
             Chip(
-                "${category?.label ?: "전체"} ${counts[category] ?: 0}",
+                // FR-39 (#173): an unknown closet shows "—", never 0
+                "${category?.label ?: "전체"} ${ClosetList.countText(counts[category])}",
                 isSelected = !laundryOnly && category == selected,
                 onClick = { onSelect(category) }
             )
@@ -209,12 +210,12 @@ internal fun FinishLaundryBar(count: Int, isSaving: Boolean, onFinish: () -> Uni
 
 // ui-spec 옷장 탭 4: "N벌" on the left, three sort text buttons on the right (selected: bold + underline)
 @Composable
-internal fun SortRow(count: Int, selected: ClosetSort, onSelect: (ClosetSort) -> Unit) {
+internal fun SortRow(count: Int?, selected: ClosetSort, onSelect: (ClosetSort) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("${count}벌", fontSize = 13.sp, color = WearonColors.SubText)
+        Text("${ClosetList.countText(count)}벌", fontSize = 13.sp, color = WearonColors.SubText)
         Spacer(Modifier.weight(1f))
         ClosetSort.entries.forEach { sort ->
             val isSelected = sort == selected

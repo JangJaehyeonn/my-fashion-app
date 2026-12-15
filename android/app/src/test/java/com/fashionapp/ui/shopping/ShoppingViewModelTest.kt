@@ -34,6 +34,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.fashionapp.ui.common.NetworkErrors
+import com.fashionapp.ui.purchase.httpError
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -212,6 +216,46 @@ class ShoppingViewModelTest {
         assertEquals("최근 판정을 불러오지 못했어요", ShoppingViewModel.MSG_HISTORY_FAILED)
     }
 
+    // ---- FR-39 (#173): connection and server wording
+
+    @Test
+    fun `a lost connection shows the connection line in the notices and the toast`() = runTest(dispatcher) {
+        clothesApi.listError = SocketTimeoutException("timeout")
+        purchaseApi.historyError = UnknownHostException("offline")
+
+        val state = loadedViewModel().state.value
+
+        assertTrue(state.summaryFailed)
+        assertTrue(state.historyFailed)
+        assertEquals("인터넷 연결을 확인하고 다시 시도해 주세요.", state.summaryNotice)
+        assertEquals(NetworkErrors.MSG_NETWORK, state.historyNotice)
+        assertEquals(NetworkErrors.MSG_NETWORK, state.errorMessage)
+    }
+
+    @Test
+    fun `a server error shows the server line`() = runTest(dispatcher) {
+        clothesApi.listError = httpError(502)
+        purchaseApi.historyError = httpError(500)
+
+        val state = loadedViewModel().state.value
+
+        assertEquals("서버가 잠시 불안정해요. 잠시 후 다시 시도해 주세요.", state.summaryNotice)
+        assertEquals(NetworkErrors.MSG_SERVER, state.historyNotice)
+        assertEquals(NetworkErrors.MSG_SERVER, state.errorMessage)
+    }
+
+    @Test
+    fun `other failures keep the existing notices`() = runTest(dispatcher) {
+        clothesApi.failList = true
+        purchaseApi.fail = true
+
+        val state = loadedViewModel().state.value
+
+        assertEquals(ShoppingViewModel.MSG_SUMMARY_FAILED, state.summaryNotice)
+        assertEquals(ShoppingViewModel.MSG_HISTORY_FAILED, state.historyNotice)
+        assertEquals(ShoppingViewModel.MSG_LOAD_FAILED, state.errorMessage)
+    }
+
     @Test
     fun `an empty history after a success is the empty state, not a failure`() = runTest(dispatcher) {
         clothesApi.clothes = closetOf(3)
@@ -294,11 +338,16 @@ private class FakeClothesApi : ClothesApi {
 
     override suspend fun getMyClothes(): ApiResponse<List<Clothes>> {
         listCalls++
+        listError?.let { throw it }
         if (failList) throw RuntimeException("network")
         return ApiResponse(true, clothes, null)
     }
 
+    /** FR-39 (#173): thrown by the list and the summary when set. */
+    var listError: Throwable? = null
+
     override suspend fun getSummary(): ApiResponse<ClosetSummary> {
+        listError?.let { throw it }
         if (failSummary) throw RuntimeException("network")
         return ApiResponse(true, ClosetSummary(comboCount, missing), null)
     }
@@ -321,7 +370,10 @@ private class FakePurchaseCheckApi : PurchaseCheckApi {
     override suspend fun check(image: MultipartBody.Part, price: RequestBody?): ApiResponse<PurchaseCheckResult> =
         error("unused")
 
+    var historyError: Throwable? = null
+
     override suspend fun history(): ApiResponse<List<PurchaseRecord>> {
+        historyError?.let { throw it }
         if (fail) throw RuntimeException("network")
         return ApiResponse(true, records, null)
     }

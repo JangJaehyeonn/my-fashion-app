@@ -4,9 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fashionapp.data.model.UserProfile
 import com.fashionapp.data.repository.AuthRepository
+import com.fashionapp.ui.common.NetworkErrors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,6 +32,18 @@ class MyPageViewModel @Inject constructor(
     private val _profileFailed = MutableStateFlow(false)
     val profileFailed = _profileFailed.asStateFlow()
 
+    // FR-39 (#173): notice text while profileFailed (connection, server or the generic wording)
+    private val _profileNotice = MutableStateFlow(MSG_PROFILE_FAILED)
+    val profileNotice = _profileNotice.asStateFlow()
+
+    /**
+     * FR-39 (#173): the "내 체형·취향" card and its "설정하기" only show with a loaded profile.
+     * A failed load would show "—" everywhere and invite overwriting the saved values.
+     */
+    val showBodyProfileCard: StateFlow<Boolean> =
+        combine(_profile, _profileFailed) { profile, failed -> profile != null && !failed }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     // 화면 진입 때마다 호출 — 체형·취향 설정에서 돌아왔을 때 요약 카드를 갱신하기 위함
     fun loadProfile() {
         viewModelScope.launch {
@@ -37,7 +54,10 @@ class MyPageViewModel @Inject constructor(
                     _profile.value = it
                     _profileFailed.value = false
                 }
-                .onFailure { _profileFailed.value = _profile.value == null }
+                .onFailure { e ->
+                    _profileNotice.value = NetworkErrors.messageOf(e, MSG_PROFILE_FAILED)
+                    _profileFailed.value = _profile.value == null
+                }
             _isLoading.value = false
         }
     }

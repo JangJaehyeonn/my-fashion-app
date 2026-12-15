@@ -1,6 +1,7 @@
 package com.fashionapp.ui.purchase
 
 import com.fashionapp.data.api.serverError
+import com.fashionapp.ui.common.NetworkErrors
 import retrofit2.HttpException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -15,7 +16,7 @@ object PurchaseErrors {
     const val MSG_LIMIT = "오늘은 살까 말까를 더 쓸 수 없어요. 내일 다시 시도해 주세요."
     const val MSG_UNAVAILABLE = "지금은 옷을 분석할 수 없어요. 잠시 후 다시 시도해 주세요."
     const val MSG_TIMEOUT = "비교가 오래 걸리고 있어요. 잠시 후 다시 시도해 주세요."
-    const val MSG_NETWORK = "인터넷 연결을 확인하고 다시 시도해 주세요."
+    const val MSG_NETWORK = NetworkErrors.MSG_NETWORK
     const val MSG_ALREADY_DECIDED = "이미 결정한 판정이에요."
 
     /** True when the server answered 410: the photo is gone and the check must be taken again. */
@@ -38,7 +39,9 @@ object PurchaseErrors {
             HTTP_TOO_MANY -> MSG_LIMIT
             HTTP_UNAVAILABLE -> MSG_UNAVAILABLE
             HTTP_GATEWAY_TIMEOUT -> MSG_TIMEOUT
-            else -> body?.message?.takeIf { it.isNotBlank() } ?: fallback
+            // FR-39: other 5xx answers share the common "server unstable" wording
+            else -> if (NetworkErrors.isServerError(e)) NetworkErrors.MSG_SERVER
+            else body?.message?.takeIf { it.isNotBlank() } ?: fallback
         }
     }
 

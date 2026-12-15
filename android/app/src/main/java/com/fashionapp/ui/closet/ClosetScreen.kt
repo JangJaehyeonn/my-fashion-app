@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +95,8 @@ fun ClosetScreen(
     val grid by viewModel.grid.collectAsState()
     val clothes = grid.items
     val counts by viewModel.countByCategory.collectAsState()
+    val title by viewModel.title.collectAsState()
+    val loadNotice by viewModel.loadNotice.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val sort by viewModel.sort.collectAsState()
     val today by viewModel.today.collectAsState()
@@ -207,7 +210,7 @@ fun ClosetScreen(
                     .padding(start = 20.dp, end = 12.dp, top = 20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(if (body == ClosetBody.FAILED) "옷장" else "옷장 ${counts[null] ?: 0}", fontSize = 22.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
+                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Black, color = WearonColors.Ink)
                 Spacer(Modifier.weight(1f))
                 Box {
                     Row(
@@ -282,12 +285,13 @@ fun ClosetScreen(
                                 )
                             }
                             ClosetHeaderItem.SORT -> Column {
-                                SortRow(count = clothes.size, selected = sort, onSelect = viewModel::selectSort)
+                                SortRow(count = clothes.size.takeIf { counts.isNotEmpty() }, selected = sort, onSelect = viewModel::selectSort)
                                 Spacer(Modifier.height(4.dp))
                             }
                             ClosetHeaderItem.REGISTER_PROGRESS -> registerProgress?.let { RegisterProgressCard(it) }
                             ClosetHeaderItem.BODY_STATE -> ClosetBodyState(
                                 body = body,
+                                loadNotice = loadNotice,
                                 isCreatingSample = isCreatingSample,
                                 onRetry = viewModel::retry,
                                 onCreateSample = viewModel::createSampleCloset
@@ -427,12 +431,18 @@ private fun RegisterProgressCard(progress: RegisterProgress) {
 
 // FR-19 states shown in place of the cards, under the header items of the same scroll
 @Composable
-private fun ClosetBodyState(body: ClosetBody, isCreatingSample: Boolean, onRetry: () -> Unit, onCreateSample: () -> Unit) {
+private fun ClosetBodyState(
+    body: ClosetBody,
+    loadNotice: String,
+    isCreatingSample: Boolean,
+    onRetry: () -> Unit,
+    onCreateSample: () -> Unit
+) {
     when (body) {
         ClosetBody.LOADING -> Box(Modifier.fillMaxWidth().padding(vertical = 80.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = WearonColors.BeigeDeep)
         }
-        ClosetBody.FAILED -> ClosetLoadFailed(onRetry = onRetry)
+        ClosetBody.FAILED -> ClosetLoadFailed(notice = loadNotice, onRetry = onRetry)
         ClosetBody.EMPTY -> EmptyCloset(isFiltered = false) {
             // FR-39: the way to the sample closet after the onboarding was dismissed
             Spacer(Modifier.height(18.dp))
@@ -445,13 +455,13 @@ private fun ClosetBodyState(body: ClosetBody, isCreatingSample: Boolean, onRetry
 
 // FR-19: the list could not be loaded; never shown as an empty closet
 @Composable
-private fun ClosetLoadFailed(onRetry: () -> Unit) {
+private fun ClosetLoadFailed(notice: String, onRetry: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 60.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(ClosetList.MSG_LOAD_FAILED, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink)
+        Text(notice, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = WearonColors.Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(14.dp))
         OutlinedButton(
             onClick = onRetry,
