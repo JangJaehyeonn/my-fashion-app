@@ -826,3 +826,39 @@ acceptance = [
   "비교 결과 '입혀보기'가 후보 칸(배지·빼기만)과 대표 코디로 채운 옷 고르기를 열고, 피팅 화면은 상품 제목으로 종류를 미리 고른다 (ViewModel 단위 테스트)",
   "실기기에서 아우터 후보 + 내 맨투맨·바지가 아바타에 함께 입혀진다 (사람 확인)",
 ]
+
+[[requirement]]
+id = "FR-50"
+title = "아바타 입는 방식 옵션: 상의 넣기·소매 걷기·바지 단 접기"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "지금 코디 피팅(FR-45·47·49)은 옷을 어떻게 입을지(셔츠를 바지에 넣을지, 소매를 걷을지, 바지 단을 접을지)를 AI가 마음대로 정한다. 사용자가 고른 입는 방식을 아바타에 반영한다. 화면은 docs/design/ui-spec.md '입는 방식 옵션 (FR-50)'. (1) 백엔드: POST /api/vton 코디 모드(clothesIds 또는 후보 옷, 아바타 모드·내 사진 모드 모두)에 선택 필드 styleOptions(쉼표로 이은 값)를 더한다. 허용 값은 TOP_TUCKED_IN, TOP_UNTUCKED, SLEEVES_ROLLED, SLEEVES_LONG, PANTS_CUFFED, PANTS_LONG 여섯 가지뿐이고, 자유 문장은 받지 않는다. 같은 쌍(TOP_TUCKED_IN과 TOP_UNTUCKED, SLEEVES_ROLLED와 SLEEVES_LONG, PANTS_CUFFED와 PANTS_LONG)이 함께 오거나 목록에 없는 값이 오거나 옷에 맞지 않으면 400 VTON_OUTFIT_INVALID다. 옷에 맞는 조건: TOP_*는 코디에 상의와 하의가 모두 있을 때, SLEEVES_*는 상의 또는 아우터가 있을 때, PANTS_*는 하의가 있을 때만 된다. 한 벌 피팅(single)에는 styleOptions를 쓸 수 없다(400). 규칙은 백엔드의 결정적 코드(옵션 → 옵션별 고정 영어 지시문 표)로 두고, 옵션별 지시문은 AI 서버로 선택된 옵션 목록(styleOptions)만 넘기면 AI 서버가 같은 고정 표로 조립한다. 사용자 입력 문장은 이미지 모델에 절대 넘기지 않는다. 재사용 키에 정렬한 styleOptions를 더한다: 같은 옷·같은 옵션이면 재사용(횟수 안 씀), 옵션이 다르면 새로 만들고 횟수를 쓴다. (2) 앱: (a) 옷 고르기 화면(FR-45) 코디 칸 아래에 '입는 방식' 섹션을 둔다. 칩 그룹 세 개: 상의(넣어 입기/빼 입기), 소매(걷기/내리기), 바지(단 접기/그대로). 각 그룹은 선택 안 함이 기본이고 같은 칩을 다시 누르면 해제된다. 코디에 맞지 않는 그룹은 보이지 않거나 비활성화한다. (b) 결과 화면 아래에 같은 칩과 '이 스타일로 다시 입혀보기' 버튼, 남은 횟수를 보여준다. 옵션이 바뀌지 않았으면 버튼은 비활성화한다. (c) 이벤트 VTON_REQUESTED에 styleCount(선택한 옵션 수)만 더하고 옵션 이름 외 개인정보는 넣지 않는다."
+depends = ["FR-47", "FR-49"]
+acceptance = [
+  "아바타 모드 코디 요청에 styleOptions=TOP_TUCKED_IN,SLEEVES_ROLLED가 있으면 200이고 같은 요청은 AI 서버를 다시 부르지 않으며, styleOptions를 TOP_UNTUCKED로 바꾸면 새로 부르고 횟수가 1 줄어든다 (인수 테스트 phase4/test_fr50.py)",
+  "목록에 없는 값, 같은 쌍 동시 선택, 하의 없는 코디의 PANTS_CUFFED, 한 벌 피팅(single)의 styleOptions는 400 VTON_OUTFIT_INVALID다 (인수 테스트)",
+  "styleOptions 없이 보낸 기존 요청은 그대로 200이다 (인수 테스트, 회귀)",
+  "옵션 → 지시문 표가 결정적이고(같은 옵션 조합은 순서와 상관없이 같은 지시문), AI 서버가 옵션 목록만 받아 고정 표로 지시문을 조립한다 (백엔드·AI 서버 단위 테스트, 목)",
+  "옵션을 고르고 해제하는 칩 상태, 코디에 맞지 않는 그룹 숨김, 옵션이 바뀌었을 때만 다시 입혀보기 버튼 활성화 (ViewModel 단위 테스트)",
+  "실기기에서 상의 넣기·소매 걷기·바지 단 접기가 아바타에 눈에 띄게 반영된다 (사람 확인, 반영이 약하면 지시문을 보정한다)",
+]
+
+[[requirement]]
+id = "FR-51"
+title = "입는 방식을 말로 입력하기 (문장 → 옵션 선택)"
+area = "android"
+priority = "필수"
+phase = 4
+verify = "human"
+detail = "FR-50의 칩 대신 '셔츠는 바지에 넣고 소매는 걷어줘'처럼 말로 입력해도 입는 방식이 정해지게 한다. 화면은 docs/design/ui-spec.md '입는 방식 옵션 (FR-50)'의 말 입력 줄. 핵심은 사용자의 문장을 이미지 모델에 넘기지 않고, 문장을 FR-50의 여섯 옵션 중 선택으로만 바꾸는 것이다. (1) 백엔드: POST /api/styles/intent {text}(최대 60자)는 {options: [...], matched: true|false}를 돌려준다. 규칙이 먼저다: 낱말 표(넣|밖으로 빼|꺼내 → 상의 넣기/빼기, 걷|올려|롤업 → 소매 걷기, 내려|길게 → 소매 내리기, 접어|단 → 바지 단 접기, 그대로 → 바지 그대로)로 옵션을 고르고, 같은 쌍이 충돌하면 뒤에 나온 말을 따른다. 규칙으로 하나도 못 고르면 AI 서버 /ai/style-intent가 문장을 여섯 값 중에서만 고르게 한다(후보 목록 밖의 값은 버린다). AI 서버가 실패하거나 시간 초과면 규칙 결과(빈 목록이면 matched=false)로 응답한다. 문장은 저장하지 않고 로그·이벤트에 남기지 않는다. 사용자별 하루 30회 제한을 넘으면 429 STYLE_INTENT_LIMIT이고, 이 호출은 가상 피팅 주간 횟수를 쓰지 않는다. (2) 앱: 옷 고르기 화면과 결과 화면의 입는 방식 섹션에 말 입력 줄(한 줄 입력 + 보내기)을 둔다. 결과를 칩에 반영해 보여주고(사용자가 바로 고칠 수 있다), matched=false면 '이해하지 못했어요. 아래 칩에서 골라 주세요'를 보여준다. 이벤트는 STYLE_INTENT_USED(props: matched)만 남기고 문장은 넣지 않는다."
+depends = ["FR-50"]
+acceptance = [
+  "'셔츠는 바지에 넣고 소매는 걷어줘'로 POST /api/styles/intent가 TOP_TUCKED_IN과 SLEEVES_ROLLED를 matched=true로 돌려주고, 같은 문장은 항상 같은 결과다 (인수 테스트 phase4/test_fr51.py, 가짜 AI 서버)",
+  "충돌하는 말('넣었다가 빼줘')은 뒤에 나온 말(TOP_UNTUCKED)을 따른다 (백엔드 단위 테스트)",
+  "규칙으로 못 고른 문장은 AI 서버 선택값 중 허용 목록 안의 값만 받아들이고, AI 서버 실패 시 matched=false와 빈 options로 200이다 (인수 테스트, 가짜 AI 서버 실패 모드)",
+  "61자 이상이나 빈 문장은 400이고, 하루 30회를 넘으면 429 STYLE_INTENT_LIMIT다 (인수 테스트)",
+  "문장이 DB·로그·이벤트 props에 남지 않는다 (백엔드 단위 테스트)",
+  "말 입력 결과가 칩에 반영되고 matched=false면 안내 문구가 보인다 (ViewModel 단위 테스트)",
+]
