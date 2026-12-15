@@ -3,4 +3,6 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="ic_launcher_background">#F5F0E8</color>
+    <!-- FR-22: same as WearonColors.Ivory (app background) -->
+    <color name="splash_background">#FDFBFE</color>
 </resources>
