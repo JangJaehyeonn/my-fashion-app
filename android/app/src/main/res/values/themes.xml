@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.FashionApp" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- FR-22 (#174): launch theme. Shows the splash (app background + launcher icon foreground)
+         instead of a blank white window, then switches to Theme.FashionApp -->
+    <style name="Theme.FashionApp.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.FashionApp</item>
+    </style>
 </resources>

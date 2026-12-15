@@ -187,12 +187,17 @@ class MainViewModel @Inject constructor(
         userSessionReset.clearUserState()
     }
 
+    // FR-22 (#174): true once the first screen is decided; the splash stays until then (capped at 2 s)
+    private val _startReady = MutableStateFlow(false)
+    val startReady = _startReady.asStateFlow()
+
     fun checkLoginState(onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val loggedIn = authRepository.accessToken.firstOrNull() != null
             // The token may have expired (refresh failed) while the process kept the previous user's state
             if (!loggedIn) endSession()
             onResult(loggedIn)
+            _startReady.value = true
         }
     }
 

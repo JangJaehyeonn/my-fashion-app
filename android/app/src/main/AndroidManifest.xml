@@ -23,6 +23,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:theme="@style/Theme.FashionApp.Starting"
             android:windowSoftInputMode="adjustResize">
 
             <!-- 앱 진입점 -->
