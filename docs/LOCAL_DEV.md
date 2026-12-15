@@ -60,7 +60,7 @@ cd android
 gradle assembleDebug                           # Android Studio를 쓰면 Run으로 대체. 캐시된 Gradle: ~/.gradle/wrapper/dists/gradle-8.10.2-bin/*/gradle-8.10.2/bin/gradle
 adb reverse tcp:8080 tcp:8080                  # 기기 localhost:8080 → PC 127.0.0.1:8080
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.fashionapp/.MainActivity
+adb shell am start -n com.wearon.app/com.fashionapp.MainActivity   # 앱 ID는 com.wearon.app, 소스 패키지는 com.fashionapp
 ```
 - **디버그 빌드**: API·OAuth2 모두 `http://localhost:8080`(`adb reverse` 필수. 에뮬레이터·adb를 재시작하면 사라지니 로그인/API가 안 붙으면 이것부터 다시). HTTP는 디버그에서 `localhost`/`10.0.2.2`만 허용(`app/src/debug/res/xml/network_security_config.xml`).
 - **릴리즈 빌드**: 서버 주소를 코드에 넣지 않습니다. `android/local.properties`에 `release.server.url=https://...`(또는 `-PreleaseServerUrl=`)를 주지 않으면 `https://api.example.invalid`가 들어가고 빌드 때 경고가 납니다. 릴리즈는 HTTPS만 허용하므로 **로컬 백엔드와는 붙지 않습니다.** 로컬 E2E는 디버그로 하세요.
@@ -89,7 +89,7 @@ cd backend && ./gradlew test
 
 ## 7. 끝내기
 ```bash
-adb shell am force-stop com.fashionapp
+adb shell am force-stop com.wearon.app
 # 백엔드: bootRun 터미널에서 Ctrl+C (또는 8080 리스닝 프로세스 종료)
 docker compose stop postgres redis       # 데이터는 볼륨에 남음. 지우려면 down -v
 ```

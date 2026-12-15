@@ -35,7 +35,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.fashionapp"
+        // Store package name; source packages and namespace stay com.fashionapp (docs/adr/0041).
+        applicationId = "com.wearon.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
