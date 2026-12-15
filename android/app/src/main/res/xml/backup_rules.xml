@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FR-03: Android 11 and below (fullBackupContent). Keeps the login token DataStore
+     (TokenDataStore, name = "auth") out of auto backup. -->
+<full-backup-content>
+    <exclude domain="file" path="datastore/auth.preferences_pb" />
+</full-backup-content>
