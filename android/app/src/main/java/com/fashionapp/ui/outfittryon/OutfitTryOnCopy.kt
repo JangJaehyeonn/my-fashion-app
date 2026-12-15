@@ -65,6 +65,14 @@ object OutfitTryOnCopy {
     const val STYLE_TITLE = "입는 방식"
     const val RESTYLE = "이 스타일로 다시 입혀보기"
 
+    // ---- FR-51 말로 정하기 ----
+
+    const val STYLE_TEXT_HINT = "말로 정하기 · 예: 셔츠는 넣고 소매는 걷어줘"
+    const val STYLE_TEXT_APPLY = "적용"
+    const val STYLE_TEXT_NOT_UNDERSTOOD = "이해하지 못했어요. 아래 칩에서 골라 주세요"
+    const val STYLE_TEXT_FAILED = "지금은 말로 정할 수 없어요. 아래 칩에서 골라 주세요"
+    const val STYLE_TEXT_MAX = 60
+
     /** Home card line under the buttons without an avatar: "이번 주 내 사진 입어보기 N / 3회 남음". */
     fun weeklyLine(remaining: Int): String = "이번 주 내 사진 입어보기 $remaining / ${WEEKLY_LIMIT}회 남음"
 

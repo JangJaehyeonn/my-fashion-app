@@ -114,12 +114,17 @@ class LongRunningTimeoutInterceptor : Interceptor {
             isPurchaseCheck(chain.request().method, path) -> chain
                 .withReadTimeout(PURCHASE_CHECK_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .proceed(chain.request())
+            // FR-51 sentence → wearing options may wait for the AI server (backend AI read timeout is 30s)
+            path.endsWith("/styles/intent") -> chain
+                .withReadTimeout(STYLE_INTENT_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .proceed(chain.request())
             else -> chain.proceed(chain.request())
         }
     }
 
     companion object {
         const val PURCHASE_CHECK_READ_TIMEOUT_SECONDS = 30
+        const val STYLE_INTENT_READ_TIMEOUT_SECONDS = 35
 
         /** Only the new check (POST /api/purchase-checks) waits for AI; history and decisions keep 10s. */
         // FR-11 check (POST /purchase-checks) and FR-13 re-judge (PATCH /purchase-checks/{id}/attributes)

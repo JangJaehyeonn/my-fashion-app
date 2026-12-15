@@ -184,6 +184,15 @@ data class VtonResult(
     val remainingThisWeek: Int? = null
 )
 
+// FR-51: POST /api/styles/intent — the sentence goes only here, never into a fitting request
+data class StyleIntentRequest(val text: String)
+
+// FR-51: option names (FR-50 styleOptions values) chosen for the sentence; matched=false when none
+data class StyleIntentResult(
+    val options: List<String> = emptyList(),
+    val matched: Boolean = false
+)
+
 // FR-37: GET /api/vton/quota
 data class VtonQuota(
     val remainingThisWeek: Int? = null,

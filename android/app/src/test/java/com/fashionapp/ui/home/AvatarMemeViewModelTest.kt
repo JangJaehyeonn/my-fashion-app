@@ -346,6 +346,10 @@ private class MemeVtonApi : VtonApi {
 
     override suspend fun quota(): ApiResponse<VtonQuota> = ApiResponse(true, VtonQuota(3, avatarQuota), null)
 
+    override suspend fun styleIntent(
+        body: com.fashionapp.data.model.StyleIntentRequest
+    ): ApiResponse<com.fashionapp.data.model.StyleIntentResult> = error("unused")
+
     override suspend fun tryOn(
         personImage: MultipartBody.Part,
         garmentImage: MultipartBody.Part,

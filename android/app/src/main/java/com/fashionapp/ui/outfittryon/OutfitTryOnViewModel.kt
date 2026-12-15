@@ -93,8 +93,18 @@ data class OutfitTryOnState(
     /** FR-50: '입는 방식' chosen now (picking and result screens share it). */
     val style: WearStyle = WearStyle(),
     /** FR-50: the options [result] was made with. */
-    val resultStyle: WearStyle? = null
+    val resultStyle: WearStyle? = null,
+    /** FR-51: '말로 정하기' input (kept in memory only; sent to /styles/intent, never with a fitting). */
+    val styleText: String = "",
+    /** FR-51: waiting for /styles/intent. */
+    val isResolvingStyle: Boolean = false,
+    /** FR-51: the faint line under the input ("이해하지 못했어요…" or the failure line); null hides it. */
+    val styleTextNotice: String? = null
 ) {
+    /** FR-51 "적용": something typed, not waiting, not fitting. */
+    val canApplyStyleText: Boolean
+        get() = styleText.isNotBlank() && !isResolvingStyle && !isProcessing
+
     /** With an avatar, trying on goes to the avatar; otherwise to the user's photo. */
     val activeMode: TryOnMode get() = if (hasAvatar == true) TryOnMode.AVATAR else TryOnMode.PHOTO
 
@@ -311,6 +321,42 @@ class OutfitTryOnViewModel @Inject constructor(
     /** Chooses [option] or, when it is already chosen, clears its group. Groups that do not fit are ignored. */
     fun toggleStyle(option: StyleOption) = _state.update {
         if (option.group in it.enabledStyleGroups) it.copy(style = it.style.toggle(option)) else it
+    }
+
+    // ---- FR-51 '말로 정하기' ----
+
+    /** Typing hides the previous notice; input is cut at 60 characters (the server's limit). */
+    fun onStyleTextChange(text: String) = _state.update {
+        it.copy(styleText = text.take(OutfitTryOnCopy.STYLE_TEXT_MAX), styleTextNotice = null)
+    }
+
+    /**
+     * "적용": the server turns the sentence into options (rules first, then AI) and they go on the chips, where the
+     * user can change them. Groups that do not fit the pieces are dropped. matched=false shows
+     * "이해하지 못했어요. 아래 칩에서 골라 주세요" and leaves the chips as they were.
+     */
+    fun applyStyleText() {
+        val current = _state.value
+        if (!current.canApplyStyleText) return
+        val text = current.styleText.trim()
+        viewModelScope.launch {
+            _state.update { it.copy(isResolvingStyle = true, styleTextNotice = null) }
+            vtonRepository.styleIntent(text)
+                .onSuccess { intent ->
+                    _state.update {
+                        if (intent.matched) {
+                            it.copy(style = it.style.withNames(intent.options).fittedTo(it.selection.kinds))
+                        } else {
+                            it.copy(styleTextNotice = OutfitTryOnCopy.STYLE_TEXT_NOT_UNDERSTOOD)
+                        }
+                    }
+                }
+                .onFailure { e ->
+                    // 429 STYLE_INTENT_LIMIT and other server answers carry their own Korean message
+                    _state.update { it.copy(styleTextNotice = e.serverMessage() ?: OutfitTryOnCopy.STYLE_TEXT_FAILED) }
+                }
+            _state.update { it.copy(isResolvingStyle = false) }
+        }
     }
 
     /**

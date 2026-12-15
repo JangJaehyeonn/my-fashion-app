@@ -219,6 +219,7 @@ fun OutfitTryOnScreen(
                 state.step == OutfitTryOnStep.RESULT && state.result != null -> ResultView(
                     state = state,
                     onToggleStyle = viewModel::toggleStyle,
+                    styleText = styleTextInput(state, viewModel),
                     onRestyle = viewModel::restyle,
                     onRetry = viewModel::retry,
                     onOwnPhoto = viewModel::requestPhoto,
@@ -235,6 +236,16 @@ fun OutfitTryOnScreen(
         }
     }
 }
+
+// FR-51: the '말로 정하기' row of both '입는 방식' sections
+private fun styleTextInput(state: OutfitTryOnState, viewModel: OutfitTryOnViewModel) = StyleTextInput(
+    text = state.styleText,
+    notice = state.styleTextNotice,
+    canApply = state.canApplyStyleText,
+    isResolving = state.isResolvingStyle,
+    onTextChange = viewModel::onStyleTextChange,
+    onApply = viewModel::applyStyleText
+)
 
 @Composable
 private fun PickView(state: OutfitTryOnState, viewModel: OutfitTryOnViewModel) {
@@ -288,7 +299,8 @@ private fun PickView(state: OutfitTryOnState, viewModel: OutfitTryOnViewModel) {
             WearStyleSection(
                 style = state.style,
                 enabledGroups = state.enabledStyleGroups,
-                onToggle = viewModel::toggleStyle
+                onToggle = viewModel::toggleStyle,
+                styleText = styleTextInput(state, viewModel)
             )
             Spacer(Modifier.height(10.dp))
         }
@@ -560,6 +572,7 @@ private fun ProcessingView() {
 private fun ResultView(
     state: OutfitTryOnState,
     onToggleStyle: (StyleOption) -> Unit,
+    styleText: StyleTextInput,
     onRestyle: () -> Unit,
     onRetry: () -> Unit,
     onOwnPhoto: () -> Unit,
@@ -601,7 +614,12 @@ private fun ResultView(
         )
         // FR-50: change how the outfit is worn and make it again (disabled until an option changes)
         Spacer(Modifier.height(20.dp))
-        WearStyleSection(style = state.style, enabledGroups = state.enabledStyleGroups, onToggle = onToggleStyle)
+        WearStyleSection(
+            style = state.style,
+            enabledGroups = state.enabledStyleGroups,
+            onToggle = onToggleStyle,
+            styleText = styleText
+        )
         Spacer(Modifier.height(12.dp))
         GradientButton(onClick = onRestyle, enabled = state.canRestyle, modifier = Modifier.fillMaxWidth().height(52.dp)) {
             Text(OutfitTryOnCopy.RESTYLE, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
