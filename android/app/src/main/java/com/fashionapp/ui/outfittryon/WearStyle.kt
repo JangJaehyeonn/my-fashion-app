@@ -47,6 +47,15 @@ data class WearStyle(val choices: Map<StyleGroup, StyleOption> = emptyMap()) {
     fun toggle(option: StyleOption): WearStyle =
         if (isChosen(option)) copy(choices = choices - option.group) else copy(choices = choices + (option.group to option))
 
+    /**
+     * FR-51: puts the options chosen from a sentence on the chips — each one replaces its group's choice, groups the
+     * sentence did not mention stay as they were. Unknown names are ignored.
+     */
+    fun withNames(names: List<String>): WearStyle {
+        val options = names.mapNotNull { name -> StyleOption.entries.firstOrNull { it.name == name } }
+        return copy(choices = choices + options.associateBy { it.group })
+    }
+
     /** Drops the groups that no longer fit [kinds] (e.g. the bottom was removed → no 바지 단). */
     fun fittedTo(kinds: Set<ClothesCategory>): WearStyle = copy(choices = choices.filterKeys { it.fits(kinds) })
 

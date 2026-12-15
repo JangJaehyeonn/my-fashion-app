@@ -2,6 +2,8 @@ package com.fashionapp.data.repository
 
 import com.fashionapp.data.api.VtonApi
 import com.fashionapp.data.model.ClothesCategory
+import com.fashionapp.data.model.StyleIntentRequest
+import com.fashionapp.data.model.StyleIntentResult
 import com.fashionapp.data.model.VtonQuota
 import com.fashionapp.data.model.VtonResult
 import okhttp3.MediaType.Companion.toMediaType
@@ -83,6 +85,11 @@ class VtonRepository @Inject constructor(
     /** FR-47: own-photo and avatar fittings left this week (each null when unknown). */
     suspend fun quota(): Result<VtonQuota> = runCatching {
         vtonApi.quota().data ?: VtonQuota()
+    }
+
+    /** FR-51: the options the server chose for [text] (rules first, then AI). The sentence is not kept anywhere. */
+    suspend fun styleIntent(text: String): Result<StyleIntentResult> = runCatching {
+        vtonApi.styleIntent(StyleIntentRequest(text)).data ?: StyleIntentResult()
     }
 
     companion object {

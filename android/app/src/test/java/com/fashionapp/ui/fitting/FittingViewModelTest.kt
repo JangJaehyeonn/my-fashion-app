@@ -5,6 +5,8 @@ import com.fashionapp.data.api.VtonApi
 import com.fashionapp.data.image.UploadImageCompressor
 import com.fashionapp.data.image.VtonUploadParts
 import com.fashionapp.data.model.ApiResponse
+import com.fashionapp.data.model.StyleIntentRequest
+import com.fashionapp.data.model.StyleIntentResult
 import com.fashionapp.data.model.UserProfile
 import com.fashionapp.data.model.VtonQuota
 import com.fashionapp.data.model.VtonResult
@@ -321,6 +323,17 @@ internal class FakeVtonApi : VtonApi {
     }
 
     override suspend fun quota(): ApiResponse<VtonQuota> = ApiResponse(true, VtonQuota(quota, avatarQuota), null)
+
+    // FR-51 '말로 정하기': the sentences sent, the answer to give (or the failure to throw)
+    val styleIntentTexts = mutableListOf<String>()
+    var styleIntentResult = StyleIntentResult()
+    var styleIntentError: Throwable? = null
+
+    override suspend fun styleIntent(body: StyleIntentRequest): ApiResponse<StyleIntentResult> {
+        styleIntentTexts += body.text
+        styleIntentError?.let { throw it }
+        return ApiResponse(true, styleIntentResult, null)
+    }
 }
 
 /** Profile with a configurable vtonConsentAt; granting sets it. */

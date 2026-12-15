@@ -159,6 +159,9 @@ wearon:
     photo-model: ${VTON_PHOTO_MODEL:gemini-3-pro-image}
     # 같은 사진으로 만든 결과를 다시 돌려주는 기간
     reuse-ttl: P7D
+  style-intent:
+    # FR-51 사용자당 하루(한국 날짜) '말로 정하기' 요청 한도. 넘으면 429 STYLE_INTENT_LIMIT. 피팅 주간 횟수와 따로 센다
+    daily-limit: ${WEARON_STYLE_INTENT_DAILY_LIMIT:30}
   avatar:
     # FR-46 사용자당 한 주(월요일 0시~일요일, 한국 시간)에 성공한 아바타 후보 만들기 횟수. 넘으면 429 AVATAR_WEEKLY_LIMIT
     weekly-limit: ${WEARON_AVATAR_WEEKLY_LIMIT:3}
