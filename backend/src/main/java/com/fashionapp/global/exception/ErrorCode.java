@@ -60,6 +60,9 @@ public enum ErrorCode {
     VTON_WEEKLY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "이번 주 가상 피팅을 다 썼어요. 다음 주 월요일에 다시 쓸 수 있어요."),
     // FR-45 코디 입어보기: 아우터·상의·하의·신발 중 종류마다 1벌, 최대 4벌
     VTON_OUTFIT_INVALID(HttpStatus.BAD_REQUEST, "아우터·상의·하의·신발 중 종류마다 1벌씩, 최대 4벌까지 입어볼 수 있어요."),
+    // FR-51 입는 방식을 말로 입력하기 (문장 1~60자, 사용자당 하루 30회)
+    STYLE_INTENT_INVALID(HttpStatus.BAD_REQUEST, "입는 방식은 1~60자로 입력해 주세요."),
+    STYLE_INTENT_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "말로 정하기는 하루 30번까지 쓸 수 있어요. 아래 칩에서 골라 주세요."),
 
     // FR-46 내 아바타 만들기
     AVATAR_INVALID(HttpStatus.BAD_REQUEST, "성별·나이대를 고르고 키는 140~210cm, 몸무게는 35~150kg으로 입력해 주세요."),

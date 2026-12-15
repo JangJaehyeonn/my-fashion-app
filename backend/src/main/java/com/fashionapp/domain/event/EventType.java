@@ -19,5 +19,7 @@ public enum EventType {
     SHARE_CARD_CREATED,
     // FR-46 avatar candidates made (props: count only) / avatar chosen (no props) — never height, weight or build
     AVATAR_CANDIDATES_CREATED,
-    AVATAR_SELECTED
+    AVATAR_SELECTED,
+    // FR-51 a sentence was turned into wearing options (props: matched only) — never the sentence
+    STYLE_INTENT_USED
 }

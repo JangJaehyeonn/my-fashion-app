@@ -270,6 +270,25 @@ public class AiServerClient {
         }
     }
 
+    /**
+     * FR-51: lets the AI server pick wearing options for a sentence. Failures are logged by type only (never the
+     * message: an error body may echo the sentence) and surface as AI_SERVER_TIMEOUT / AI_SERVER_ERROR.
+     */
+    public AiStyleIntentResponse selectStyleIntent(AiStyleIntentRequest request) {
+        try {
+            return restClient.post()
+                    .uri(aiServerUrl + "/ai/style-intent")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .body(AiStyleIntentResponse.class);
+        } catch (RestClientException e) {
+            boolean timeout = isTimeout(e);
+            log.warn("AI server style intent failed: {}{}", e.getClass().getSimpleName(), timeout ? " (timeout)" : "");
+            throw new CustomException(timeout ? ErrorCode.AI_SERVER_TIMEOUT : ErrorCode.AI_SERVER_ERROR);
+        }
+    }
+
     /** FR-11: representative combos and reason sentences for a rule-decided purchase check. */
     public AiPurchaseExplainResponse explainPurchase(AiPurchaseExplainRequest request) {
         try {
