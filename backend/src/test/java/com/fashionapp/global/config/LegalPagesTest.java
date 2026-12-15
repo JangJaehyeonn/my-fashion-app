@@ -30,7 +30,7 @@ class LegalPagesTest extends IntegrationTest {
                 .andExpect(header().string("Content-Type", "text/html;charset=UTF-8"))
                 .andExpect(content().string(containsString("이용약관")))
                 .andExpect(content().string(containsString("만 14세")))
-                .andExpect(content().string(containsString("[시행일")));
+                .andExpect(content().string(containsString("wogys1520@gmail.com")));
         mockMvc.perform(get("/privacy"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", "text/html;charset=UTF-8"))
