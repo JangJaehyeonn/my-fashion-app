@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -69,6 +71,15 @@ def test_every_option_has_a_fixed_english_instruction_and_a_group() -> None:
     texts = list(vton_style.STYLE_INSTRUCTIONS.values())
     assert len(set(texts)) == len(texts)
     assert all(text.isascii() and text.strip() for text in texts)
+
+
+def test_table_matches_the_backend_table() -> None:
+    java = (Path(__file__).resolve().parents[2] / "backend" / "src" / "main" / "java" / "com" / "fashionapp"
+            / "domain" / "vton" / "VtonStyleOption.java").read_text(encoding="utf-8")
+    backend = {name: text for name, text in re.findall(r'(\w+)\(Group\.\w+, "([^"]+)"\)', java)}
+    assert backend == vton_style.STYLE_INSTRUCTIONS
+    groups = {name: group for name, group in re.findall(r'(\w+)\(Group\.(\w+), "', java)}
+    assert groups == vton_style.STYLE_GROUPS
 
 
 def test_same_options_in_any_order_give_the_same_instructions() -> None:
