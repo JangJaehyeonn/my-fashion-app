@@ -8,6 +8,7 @@ from google import genai
 from google.genai import types
 
 from app.core.config import settings
+from app.services.vton_style import style_instructions
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -102,10 +103,16 @@ def build_config(model: str) -> types.GenerateContentConfig:
     return types.GenerateContentConfig(response_modalities=["IMAGE"], image_config=image_config)
 
 
-def build_prompt(mode: str = VTON_MODE_SINGLE, garment_desc: str = "", person_kind: str = PERSON_KIND_PHOTO) -> str:
+def build_prompt(
+    mode: str = VTON_MODE_SINGLE,
+    garment_desc: str = "",
+    person_kind: str = PERSON_KIND_PHOTO,
+    style_options: list[str] | None = None,
+) -> str:
     """Single keeps the FR-36/37 prompt as is. Outfit names the pieces the server listed so none is dropped.
 
     FR-47: an avatar gets the studio prompt; an own-photo outfit gets the mirror-selfie aware board prompt.
+    FR-50: chosen wearing options add their fixed instructions from the vton_style table at the end.
     """
     if person_kind == PERSON_KIND_AVATAR:
         base = AVATAR_OUTFIT_TRYON_PROMPT
@@ -114,9 +121,9 @@ def build_prompt(mode: str = VTON_MODE_SINGLE, garment_desc: str = "", person_ki
     else:
         return TRYON_PROMPT
     desc = garment_desc.strip()
-    if not desc:
-        return base
-    return f"{base} The outfit board contains: {desc}."
+    prompt = f"{base} The outfit board contains: {desc}." if desc else base
+    style = style_instructions(style_options or [])
+    return f"{prompt} {style}" if style else prompt
 
 
 def model_for(mode: str = VTON_MODE_SINGLE, person_kind: str = PERSON_KIND_PHOTO) -> str:
@@ -134,9 +141,10 @@ def build_contents(
     mode: str = VTON_MODE_SINGLE,
     garment_desc: str = "",
     person_kind: str = PERSON_KIND_PHOTO,
+    style_options: list[str] | None = None,
 ) -> list[Any]:
     return [
-        build_prompt(mode, garment_desc, person_kind),
+        build_prompt(mode, garment_desc, person_kind, style_options),
         types.Part.from_bytes(data=person, mime_type=person_mime),
         types.Part.from_bytes(data=garment, mime_type=garment_mime),
     ]
@@ -166,12 +174,15 @@ async def gemini_try_on(
     mode: str = VTON_MODE_SINGLE,
     garment_desc: str = "",
     person_kind: str = PERSON_KIND_PHOTO,
+    style_options: list[str] | None = None,
 ) -> str:
     model = model_for(mode, person_kind)
     try:
         response = await _get_client().aio.models.generate_content(
             model=model,
-            contents=build_contents(person, person_mime, garment, garment_mime, mode, garment_desc, person_kind),
+            contents=build_contents(
+                person, person_mime, garment, garment_mime, mode, garment_desc, person_kind, style_options
+            ),
             config=build_config(model),
         )
         image = extract_image(response)

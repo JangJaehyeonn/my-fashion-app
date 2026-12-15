@@ -108,11 +108,20 @@ public class AiServerClient {
      */
     public CompletableFuture<AiVtonResponse> virtualTryOn(MultipartFile personImage, MultipartFile garmentImage,
                                                           String garmentDesc, String mode) {
+        return virtualTryOn(personImage, garmentImage, garmentDesc, mode, "");
+    }
+
+    /**
+     * FR-50: [styleOptions] is the comma-joined option names (e.g. "TOP_TUCKED_IN,SLEEVES_ROLLED"); the AI server
+     * turns them into its fixed instructions. Blank sends no field.
+     */
+    public CompletableFuture<AiVtonResponse> virtualTryOn(MultipartFile personImage, MultipartFile garmentImage,
+                                                          String garmentDesc, String mode, String styleOptions) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 MultipartBodyBuilder builder = new MultipartBodyBuilder();
                 addImagePart(builder, "person_image", personImage);
-                return postVton(builder, garmentImage, garmentDesc, mode, VTON_PERSON_PHOTO);
+                return postVton(builder, garmentImage, garmentDesc, mode, VTON_PERSON_PHOTO, styleOptions);
             } catch (IOException | RestClientException e) {
                 throw toAiException("VTON", e);
             }
@@ -122,11 +131,19 @@ public class AiServerClient {
     /** FR-47: outfit fitting on the user's stored avatar image (personKind=avatar, mode=outfit). */
     public CompletableFuture<AiVtonResponse> virtualTryOnAvatar(byte[] avatarImage, String avatarContentType,
                                                                 MultipartFile garmentImage, String garmentDesc) {
+        return virtualTryOnAvatar(avatarImage, avatarContentType, garmentImage, garmentDesc, "");
+    }
+
+    /** FR-50: as above with the comma-joined option names (blank sends no field). */
+    public CompletableFuture<AiVtonResponse> virtualTryOnAvatar(byte[] avatarImage, String avatarContentType,
+                                                                MultipartFile garmentImage, String garmentDesc,
+                                                                String styleOptions) {
         return CompletableFuture.supplyAsync(() -> {
             try {
                 MultipartBodyBuilder builder = new MultipartBodyBuilder();
                 addBytesPart(builder, "person_image", avatarImage, "avatar.png", avatarContentType);
-                return postVton(builder, garmentImage, garmentDesc, VTON_MODE_OUTFIT, VTON_PERSON_AVATAR);
+                return postVton(builder, garmentImage, garmentDesc, VTON_MODE_OUTFIT, VTON_PERSON_AVATAR,
+                        styleOptions);
             } catch (IOException | RestClientException e) {
                 throw toAiException("VTON", e);
             }
@@ -134,11 +151,14 @@ public class AiServerClient {
     }
 
     private AiVtonResponse postVton(MultipartBodyBuilder builder, MultipartFile garmentImage, String garmentDesc,
-                                    String mode, String personKind) throws IOException {
+                                    String mode, String personKind, String styleOptions) throws IOException {
         addImagePart(builder, "garment_image", garmentImage);
         builder.part("garment_desc", garmentDesc != null ? garmentDesc : "");
         builder.part("mode", mode != null ? mode : VTON_MODE_SINGLE);
         builder.part("personKind", personKind);
+        if (styleOptions != null && !styleOptions.isBlank()) {
+            builder.part("styleOptions", styleOptions);
+        }
         return vtonRestClient.post()
                 .uri(aiServerUrl + "/ai/vton")
                 .contentType(MediaType.MULTIPART_FORM_DATA)

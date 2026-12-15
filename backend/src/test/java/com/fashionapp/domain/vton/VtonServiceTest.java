@@ -606,4 +606,114 @@ class VtonServiceTest {
                 eq(AiServerClient.VTON_MODE_OUTFIT));
         verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString());
     }
+
+    // ---- FR-50 wearing options ----
+
+    private void styledAiSucceeds() {
+        AiVtonResponse response = new AiVtonResponse();
+        ReflectionTestUtils.setField(response, "resultImageBase64", Base64.getEncoder().encodeToString(new byte[]{5}));
+        given(aiServerClient.virtualTryOnAvatar(any(), anyString(), any(), anyString(), anyString()))
+                .willReturn(CompletableFuture.completedFuture(response));
+        given(aiServerClient.virtualTryOn(any(), any(), anyString(), anyString(), anyString()))
+                .willReturn(CompletableFuture.completedFuture(response));
+    }
+
+    private VtonResponse avatarStyled(VtonService service, List<UUID> ids, String styleOptions) {
+        return service.tryOnAvatar(userId, new MockMultipartFile("garmentImage", "board.png", "image/png", GARMENT),
+                ids, null, VtonStyle.parse(styleOptions));
+    }
+
+    @Test
+    @DisplayName("아바타 코디 + 옵션: 옵션 이름만 정렬해 AI 서버로 보내고, 같은 옵션은 재사용, 다른 옵션은 새로 만들어 1회 쓴다")
+    void avatarStyleIsSentAndPartOfReuseKey() {
+        hasAvatar();
+        styledAiSucceeds();
+        Clothes top = piece("TOP", "흰색 셔츠");
+        Clothes bottom = piece("BOTTOM", "검정 슬랙스");
+        owns(top, bottom);
+        VtonService service = service();
+
+        VtonResponse first = avatarStyled(service, ids(top, bottom), "SLEEVES_ROLLED,TOP_TUCKED_IN");
+        VtonResponse again = avatarStyled(service, ids(bottom, top), "TOP_TUCKED_IN,SLEEVES_ROLLED");
+        assertThat(again.getResultImageUrl()).isEqualTo(first.getResultImageUrl());
+        assertThat(again.getRemainingThisWeek()).isEqualTo(19);
+        verify(aiServerClient, times(1)).virtualTryOnAvatar(any(), anyString(), any(),
+                eq("top: 흰색 셔츠; bottom: 검정 슬랙스"), eq("TOP_TUCKED_IN,SLEEVES_ROLLED"));
+
+        VtonResponse untucked = avatarStyled(service, ids(top, bottom), "TOP_UNTUCKED");
+        assertThat(untucked.getRemainingThisWeek()).isEqualTo(18);
+        assertThat(untucked.getResultImageUrl()).isNotEqualTo(first.getResultImageUrl());
+        verify(aiServerClient).virtualTryOnAvatar(any(), anyString(), any(), anyString(), eq("TOP_UNTUCKED"));
+
+        // without options: the earlier key and call (no styleOptions field), so it is not the styled result
+        avatarStyled(service, ids(top, bottom), null);
+        verify(aiServerClient, times(1)).virtualTryOnAvatar(any(), anyString(), any(), anyString());
+        verify(eventRecorder, times(1)).record(userId, EventType.VTON_USED, Map.of("hasExtra", false,
+                "styleCount", 2));
+        verify(eventRecorder, times(1)).record(userId, EventType.VTON_USED, Map.of("hasExtra", false,
+                "styleCount", 1));
+    }
+
+    @Test
+    @DisplayName("옷에 맞지 않는 옵션(하의 없는 PANTS_CUFFED, 하의 없는 TOP_*, 상의·아우터 없는 SLEEVES_*)은 400, 외부 호출 없음")
+    void styleMustFitThePieces() {
+        hasAvatar();
+        styledAiSucceeds();
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        Clothes shoes = piece("SHOES", "신발");
+        owns(top, bottom, shoes);
+        VtonService service = service();
+
+        for (Runnable invalid : List.<Runnable>of(
+                () -> avatarStyled(service, ids(top, shoes), "PANTS_CUFFED"),
+                () -> avatarStyled(service, ids(top, shoes), "TOP_TUCKED_IN"),
+                () -> avatarStyled(service, ids(bottom, shoes), "SLEEVES_ROLLED"))) {
+            assertThatThrownBy(invalid::run).isInstanceOfSatisfying(CustomException.class,
+                    e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_OUTFIT_INVALID));
+        }
+        verify(aiServerClient, never()).virtualTryOnAvatar(any(), anyString(), any(), anyString(), anyString());
+        assertThat(service.quota(userId).avatarRemainingThisWeek()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("후보 옷의 종류도 옵션 조건에 든다: 후보 하의 + 내 상의면 TOP_TUCKED_IN 가능")
+    void candidateKindCountsForStyle() {
+        hasAvatar();
+        styledAiSucceeds();
+        Clothes top = piece("TOP", "셔츠");
+        owns(top);
+
+        service().tryOnAvatar(userId, new MockMultipartFile("garmentImage", "board.png", "image/png", GARMENT),
+                ids(top), extra(CANDIDATE, "BOTTOM"), VtonStyle.parse("TOP_TUCKED_IN,PANTS_CUFFED"));
+
+        verify(aiServerClient).virtualTryOnAvatar(any(), anyString(), any(), anyString(),
+                eq("TOP_TUCKED_IN,PANTS_CUFFED"));
+    }
+
+    @Test
+    @DisplayName("한 벌 피팅(single)에 옵션이 오면 400, 내 사진 코디 피팅은 옵션을 보낸다")
+    void photoModeStyle() {
+        styledAiSucceeds();
+        Clothes top = piece("TOP", "셔츠");
+        Clothes bottom = piece("BOTTOM", "바지");
+        owns(top, bottom);
+        VtonService service = service();
+        MockMultipartFile person = new MockMultipartFile("personImage", "p.jpg", "image/jpeg", PERSON);
+        MockMultipartFile garment = new MockMultipartFile("garmentImage", "g.jpg", "image/jpeg", GARMENT);
+
+        assertThatThrownBy(() -> service.tryOn(userId, person, garment, "", null, null,
+                VtonStyle.parse("SLEEVES_ROLLED"))).isInstanceOfSatisfying(CustomException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VTON_OUTFIT_INVALID));
+        verify(aiServerClient, never()).virtualTryOn(any(), any(), anyString());
+
+        service.tryOn(userId, person, garment, "", ids(top, bottom), null, VtonStyle.parse("PANTS_LONG"));
+        service.tryOn(userId, person, garment, "", ids(top, bottom), null, VtonStyle.parse("PANTS_LONG"));
+        service.tryOn(userId, person, garment, "", ids(top, bottom), null, VtonStyle.parse("PANTS_CUFFED"));
+
+        verify(aiServerClient, times(1)).virtualTryOn(any(), any(), eq("top: 셔츠; bottom: 바지"),
+                eq(AiServerClient.VTON_MODE_OUTFIT), eq("PANTS_LONG"));
+        verify(aiServerClient, times(1)).virtualTryOn(any(), any(), anyString(), anyString(), eq("PANTS_CUFFED"));
+        assertThat(service.quota(userId).remainingThisWeek()).isEqualTo(1);
+    }
 }

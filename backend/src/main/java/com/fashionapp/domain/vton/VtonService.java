@@ -66,11 +66,20 @@ public class VtonService {
      * fine. Its kind and photo hash are part of the reuse key.
      */
     public VtonResponse tryOnAvatar(UUID userId, MultipartFile garmentImage, List<UUID> clothesIds, VtonExtra extra) {
+        return tryOnAvatar(userId, garmentImage, clothesIds, extra, VtonStyle.NONE);
+    }
+
+    /**
+     * FR-50: [style] is how the outfit is worn; each option must fit the pieces (400 VTON_OUTFIT_INVALID). The
+     * options are part of the reuse key, so other options make a new fitting that uses the weekly count.
+     */
+    public VtonResponse tryOnAvatar(UUID userId, MultipartFile garmentImage, List<UUID> clothesIds, VtonExtra extra,
+                                    VtonStyle style) {
         requireConsent(userId);
         List<UUID> ids = clothesIds == null ? List.of() : clothesIds;
         VtonOutfit.checkRequestedIds(ids, extra);
         Avatar avatar = avatarService.selected(userId);
-        VtonOutfit outfit = outfitOf(userId, ids, extra);
+        VtonOutfit outfit = outfitOf(userId, ids, extra).withStyle(style);
 
         // same avatar + same pieces (ids and photos) + same engine/model → earlier result, no call and no count
         String piecesKey = outfit.piecesKey();
@@ -81,8 +90,12 @@ public class VtonService {
 
         avatarWeeklyLimiter.checkAvailable(userId);
         byte[] avatarImage = avatarService.imageBytes(avatar);
-        AiVtonResponse aiResult = callAi(() -> aiServerClient.virtualTryOnAvatar(avatarImage,
-                AvatarService.contentTypeOf(avatarImage), garmentImage, outfit.garmentDesc()));
+        String contentType = AvatarService.contentTypeOf(avatarImage);
+        AiVtonResponse aiResult = outfit.style().isEmpty()
+                ? callAi(() -> aiServerClient.virtualTryOnAvatar(avatarImage, contentType, garmentImage,
+                        outfit.garmentDesc()))
+                : callAi(() -> aiServerClient.virtualTryOnAvatar(avatarImage, contentType, garmentImage,
+                        outfit.garmentDesc(), outfit.style().wireValue()));
 
         String imageKey = storeResult(userId, aiResult);
         resultCache.putAvatar(userId, avatar.getId(), piecesKey, imageKey);
@@ -92,9 +105,15 @@ public class VtonService {
         return response(imageKey, remaining);
     }
 
-    // FR-49: hasExtra only — never the product address, title or photo
+    // FR-49: hasExtra only — never the product address, title or photo. FR-50: plus styleCount (how many options
+    // were chosen, only when any) — never the option names or a sentence
     private void recordUsed(UUID userId, VtonOutfit outfit) {
-        eventRecorder.record(userId, EventType.VTON_USED, Map.of("hasExtra", outfit != null && outfit.hasExtra()));
+        boolean hasExtra = outfit != null && outfit.hasExtra();
+        int styleCount = outfit == null ? 0 : outfit.style().size();
+        Map<String, Object> props = styleCount == 0
+                ? Map.of("hasExtra", hasExtra)
+                : Map.of("hasExtra", hasExtra, "styleCount", styleCount);
+        eventRecorder.record(userId, EventType.VTON_USED, props);
     }
 
     private void requireConsent(UUID userId) {
@@ -130,10 +149,21 @@ public class VtonService {
     /** FR-49: with [extra] it is always an outfit fitting (the candidate alone is fine), as on the avatar. */
     public VtonResponse tryOn(UUID userId, MultipartFile personImage, MultipartFile garmentImage, String garmentDesc,
                               List<UUID> clothesIds, VtonExtra extra) {
+        return tryOn(userId, personImage, garmentImage, garmentDesc, clothesIds, extra, VtonStyle.NONE);
+    }
+
+    /** FR-50: [style] only for outfit fittings; a single fitting with options is 400 VTON_OUTFIT_INVALID. */
+    public VtonResponse tryOn(UUID userId, MultipartFile personImage, MultipartFile garmentImage, String garmentDesc,
+                              List<UUID> clothesIds, VtonExtra extra, VtonStyle style) {
         requireConsent(userId);
 
         List<UUID> ids = clothesIds == null ? List.of() : clothesIds;
-        VtonOutfit outfit = ids.isEmpty() && extra == null ? null : outfitOf(userId, ids, extra);
+        VtonStyle chosen = style == null ? VtonStyle.NONE : style;
+        boolean single = ids.isEmpty() && extra == null;
+        if (single && !chosen.isEmpty()) {
+            throw new CustomException(ErrorCode.VTON_OUTFIT_INVALID);
+        }
+        VtonOutfit outfit = single ? null : outfitOf(userId, ids, extra).withStyle(chosen);
         String outfitKey = outfit == null ? null : outfit.reuseKeyPart();
 
         byte[] person = bytesOf(personImage);
@@ -146,10 +176,7 @@ public class VtonService {
         }
 
         weeklyLimiter.checkAvailable(userId);
-        AiVtonResponse aiResult = outfit == null
-                ? callAi(() -> aiServerClient.virtualTryOn(personImage, garmentImage, garmentDesc))
-                : callAi(() -> aiServerClient.virtualTryOn(personImage, garmentImage, outfit.garmentDesc(),
-                        AiServerClient.VTON_MODE_OUTFIT));
+        AiVtonResponse aiResult = callAi(() -> callPhoto(personImage, garmentImage, garmentDesc, outfit));
 
         String imageKey = storeResult(userId, aiResult);
         resultCache.put(userId, person, garment, outfitKey, imageKey);
@@ -158,6 +185,19 @@ public class VtonService {
 
         recordUsed(userId, outfit);
         return response(imageKey, remaining);
+    }
+
+    private CompletableFuture<AiVtonResponse> callPhoto(MultipartFile personImage, MultipartFile garmentImage,
+                                                        String garmentDesc, VtonOutfit outfit) {
+        if (outfit == null) {
+            return aiServerClient.virtualTryOn(personImage, garmentImage, garmentDesc);
+        }
+        if (outfit.style().isEmpty()) {
+            return aiServerClient.virtualTryOn(personImage, garmentImage, outfit.garmentDesc(),
+                    AiServerClient.VTON_MODE_OUTFIT);
+        }
+        return aiServerClient.virtualTryOn(personImage, garmentImage, outfit.garmentDesc(),
+                AiServerClient.VTON_MODE_OUTFIT, outfit.style().wireValue());
     }
 
     // FR-49: the candidate is never stored, so a fitting of the candidate alone reads no clothes

@@ -60,6 +60,11 @@ object OutfitTryOnCopy {
     const val PREFILLED_HINT = "이 옷으로 생기는 코디로 채워 뒀어요 · 바꿀 수 있어요"
     const val BUY_LINK = "이 코디가 마음에 들면 → 살래요"
 
+    // ---- FR-50 입는 방식 옵션 ----
+
+    const val STYLE_TITLE = "입는 방식"
+    const val RESTYLE = "이 스타일로 다시 입혀보기"
+
     /** Home card line under the buttons without an avatar: "이번 주 내 사진 입어보기 N / 3회 남음". */
     fun weeklyLine(remaining: Int): String = "이번 주 내 사진 입어보기 $remaining / ${WEEKLY_LIMIT}회 남음"
 

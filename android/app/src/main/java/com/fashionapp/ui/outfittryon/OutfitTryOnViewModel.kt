@@ -89,7 +89,11 @@ data class OutfitTryOnState(
     /** FR-49: where the candidate piece came from; null when trying on closet pieces only. */
     val candidateOrigin: CandidateOrigin? = null,
     /** FR-49: the other slots were filled with the purchase check's representative combo. */
-    val prefilledFromCombo: Boolean = false
+    val prefilledFromCombo: Boolean = false,
+    /** FR-50: '입는 방식' chosen now (picking and result screens share it). */
+    val style: WearStyle = WearStyle(),
+    /** FR-50: the options [result] was made with. */
+    val resultStyle: WearStyle? = null
 ) {
     /** With an avatar, trying on goes to the avatar; otherwise to the user's photo. */
     val activeMode: TryOnMode get() = if (hasAvatar == true) TryOnMode.AVATAR else TryOnMode.PHOTO
@@ -117,6 +121,20 @@ data class OutfitTryOnState(
         get() = when (activeMode) {
             TryOnMode.AVATAR -> avatarRemainingThisWeek?.let(OutfitTryOnCopy::avatarWeeklyLine)
             TryOnMode.PHOTO -> remainingThisWeek?.let(FittingCopy::remainingLabel)
+        }
+
+    /** FR-50: '입는 방식' groups that fit the picked pieces; the others are dimmed and cannot be chosen. */
+    val enabledStyleGroups: Set<StyleGroup> get() = StyleGroup.entries.filter { it.fits(selection.kinds) }.toSet()
+
+    /**
+     * FR-50 "이 스타일로 다시 입혀보기": only on a result, only when the options differ from the result's, while not
+     * processing and while fittings of the result's mode are left.
+     */
+    val canRestyle: Boolean
+        get() {
+            val mode = resultMode ?: return false
+            return step == OutfitTryOnStep.RESULT && result != null && resultStyle != null && style != resultStyle &&
+                !isProcessing && selection.isReady && remainingFor(mode) != 0
         }
 
     /** Closet pieces that can go into [slot] (classified pieces of that kind). */
@@ -279,9 +297,29 @@ class OutfitTryOnViewModel @Inject constructor(
 
     fun closeSlot() = _state.update { it.copy(pickingSlot = null) }
 
-    fun pick(clothes: Clothes) = _state.update { it.copy(selection = it.selection.with(clothes), pickingSlot = null) }
+    fun pick(clothes: Clothes) = _state.update { it.withSelection(it.selection.with(clothes)).copy(pickingSlot = null) }
 
-    fun removeSlot(slot: ClothesCategory) = _state.update { it.copy(selection = it.selection.without(slot), pickingSlot = null) }
+    fun removeSlot(slot: ClothesCategory) =
+        _state.update { it.withSelection(it.selection.without(slot)).copy(pickingSlot = null) }
+
+    // FR-50: options whose group no longer fits the pieces are dropped
+    private fun OutfitTryOnState.withSelection(selection: OutfitSelection): OutfitTryOnState =
+        copy(selection = selection, style = style.fittedTo(selection.kinds))
+
+    // ---- FR-50 '입는 방식' ----
+
+    /** Chooses [option] or, when it is already chosen, clears its group. Groups that do not fit are ignored. */
+    fun toggleStyle(option: StyleOption) = _state.update {
+        if (option.group in it.enabledStyleGroups) it.copy(style = it.style.toggle(option)) else it
+    }
+
+    /**
+     * "이 스타일로 다시 입혀보기": the same way the result was made, with the changed options (the server reuses an
+     * earlier result of the same options without using a count).
+     */
+    fun restyle() {
+        if (_state.value.canRestyle) retry()
+    }
 
     // ---- photo ----
 
@@ -389,10 +427,11 @@ class OutfitTryOnViewModel @Inject constructor(
 
     private fun submit(fitting: PendingFitting) {
         val selection = _state.value.selection
+        val style = _state.value.style.fittedTo(selection.kinds)
         if (selection.isEmpty || !selection.isReady) return
         viewModelScope.launch {
             _state.update { it.copy(isProcessing = true) }
-            runCatching { send(fitting, selection) }
+            runCatching { send(fitting, selection, style) }
                 .onSuccess { result ->
                     pendingFitting = null
                     _state.update {
@@ -400,7 +439,8 @@ class OutfitTryOnViewModel @Inject constructor(
                             step = OutfitTryOnStep.RESULT,
                             result = result,
                             resultPieces = selection.collagePieces(),
-                            resultMode = fitting.mode
+                            resultMode = fitting.mode,
+                            resultStyle = style
                         )
                     }
                 }
@@ -409,15 +449,18 @@ class OutfitTryOnViewModel @Inject constructor(
         }
     }
 
-    // FR-49: the candidate (drawn on the board too) goes along as extraGarment + extraCategory
-    private suspend fun send(fitting: PendingFitting, selection: OutfitSelection): VtonResult = when (fitting) {
-        is PendingFitting.Photo -> {
-            val parts = fitting.buildParts()
-            vtonRepository.tryOnOutfit(parts.person, parts.boardPng, selection.ids, selection.extra).getOrThrow()
+    // FR-49: the candidate (drawn on the board too) goes along as extraGarment + extraCategory. FR-50: + styleOptions
+    private suspend fun send(fitting: PendingFitting, selection: OutfitSelection, style: WearStyle): VtonResult =
+        when (fitting) {
+            is PendingFitting.Photo -> {
+                val parts = fitting.buildParts()
+                vtonRepository.tryOnOutfit(parts.person, parts.boardPng, selection.ids, selection.extra, style.wireValue)
+                    .getOrThrow()
+            }
+            is PendingFitting.Avatar ->
+                vtonRepository.tryOnAvatarOutfit(fitting.buildBoard(), selection.ids, selection.extra, style.wireValue)
+                    .getOrThrow()
         }
-        is PendingFitting.Avatar ->
-            vtonRepository.tryOnAvatarOutfit(fitting.buildBoard(), selection.ids, selection.extra).getOrThrow()
-    }
 
     private fun onFailure(e: Throwable, mode: TryOnMode) {
         val status = e.httpStatus

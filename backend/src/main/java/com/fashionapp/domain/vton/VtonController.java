@@ -38,19 +38,23 @@ public class VtonController {
             @RequestParam(value = "useAvatar", required = false, defaultValue = "false") boolean useAvatar,
             // FR-49: a candidate piece (not bought yet) fitted with the closet pieces; both or neither (400)
             @RequestParam(value = "extraGarment", required = false) MultipartFile extraGarment,
-            @RequestParam(value = "extraCategory", required = false) String extraCategory)
+            @RequestParam(value = "extraCategory", required = false) String extraCategory,
+            // FR-50: comma-joined wearing options (outfit fittings only), e.g. TOP_TUCKED_IN,SLEEVES_ROLLED
+            @RequestParam(value = "styleOptions", required = false) String styleOptions)
             throws MissingServletRequestPartException {
         VtonExtra extra = VtonExtra.of(extraGarment, extraCategory);
+        VtonStyle style = VtonStyle.parse(styleOptions);
         if (useAvatar) {
             return ResponseEntity.ok(ApiResponse.success(
-                    vtonService.tryOnAvatar(userPrincipal.getId(), garmentImage, clothesIds, extra)));
+                    vtonService.tryOnAvatar(userPrincipal.getId(), garmentImage, clothesIds, extra, style)));
         }
         if (personImage == null) {
             // same 400 as before personImage became optional
             throw new MissingServletRequestPartException("personImage");
         }
         return ResponseEntity.ok(ApiResponse.success(
-                vtonService.tryOn(userPrincipal.getId(), personImage, garmentImage, garmentDesc, clothesIds, extra)
+                vtonService.tryOn(userPrincipal.getId(), personImage, garmentImage, garmentDesc, clothesIds, extra,
+                        style)
         ));
     }
 

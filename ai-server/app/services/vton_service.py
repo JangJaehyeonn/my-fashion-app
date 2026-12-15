@@ -62,15 +62,17 @@ async def virtual_try_on(
     garment_mime: str = "image/jpeg",
     mode: str = VTON_MODE_SINGLE,
     person_kind: str = PERSON_KIND_PHOTO,
+    style_options: list[str] | None = None,
 ) -> str:
     """FR-36: VTON_ENGINE picks the engine. Both return the result image as base64 and raise on failure.
 
     FR-45: mode=outfit means the garment image is an outfit board; only the Gemini prompt changes.
     FR-47: person_kind (photo|avatar) picks the Gemini prompt and model; IDM-VTON ignores it.
+    FR-50: style_options (validated option names) add fixed instructions to the Gemini prompt; IDM-VTON ignores them.
     """
     if settings.vton_engine == VTON_ENGINE_GEMINI:
         return await gemini_try_on(
-            person_bytes, person_mime, garment_bytes, garment_mime, mode, garment_desc, person_kind
+            person_bytes, person_mime, garment_bytes, garment_mime, mode, garment_desc, person_kind, style_options
         )
     return await _idm_try_on(person_bytes, garment_bytes, garment_desc)
 

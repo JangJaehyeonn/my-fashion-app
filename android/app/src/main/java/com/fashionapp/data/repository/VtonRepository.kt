@@ -26,36 +26,53 @@ class VtonRepository @Inject constructor(
     /**
      * FR-45: the person photo, the outfit board PNG and the pieces drawn on it.
      * FR-49: [extra] is the candidate piece (also drawn on the board) sent as extraGarment + extraCategory.
+     * FR-50: [styleOptions] is the comma-joined option names ("TOP_TUCKED_IN,SLEEVES_ROLLED"); null sends nothing.
      */
     suspend fun tryOnOutfit(
         personImage: MultipartBody.Part,
         boardPng: ByteArray,
         clothesIds: List<String>,
-        extra: ExtraGarment? = null
+        extra: ExtraGarment? = null,
+        styleOptions: String? = null
     ): Result<VtonResult> = runCatching {
         val board = MultipartBody.Part.createFormData(GARMENT_FIELD, BOARD_FILE, boardPng.toRequestBody(PNG))
-        vtonApi.tryOnOutfit(personImage, board, outfitParts(clothesIds, extra)).data ?: error("가상 피팅 실패")
-    }
-
-    /** FR-47: the outfit board PNG and its pieces fitted on the user's avatar (no person photo). FR-49: [extra]. */
-    suspend fun tryOnAvatarOutfit(
-        boardPng: ByteArray,
-        clothesIds: List<String>,
-        extra: ExtraGarment? = null
-    ): Result<VtonResult> = runCatching {
-        val board = MultipartBody.Part.createFormData(GARMENT_FIELD, BOARD_FILE, boardPng.toRequestBody(PNG))
-        vtonApi.tryOnAvatar(board, outfitParts(clothesIds, extra), "true".toRequestBody(TEXT)).data
+        vtonApi.tryOnOutfit(personImage, board, outfitParts(clothesIds, extra, styleOptions)).data
             ?: error("가상 피팅 실패")
     }
 
-    // One "clothesIds" part per piece, then the candidate's file and kind (FR-49)
-    private fun outfitParts(clothesIds: List<String>, extra: ExtraGarment?): List<MultipartBody.Part> {
+    /**
+     * FR-47: the outfit board PNG and its pieces fitted on the user's avatar (no person photo). FR-49: [extra].
+     * FR-50: [styleOptions].
+     */
+    suspend fun tryOnAvatarOutfit(
+        boardPng: ByteArray,
+        clothesIds: List<String>,
+        extra: ExtraGarment? = null,
+        styleOptions: String? = null
+    ): Result<VtonResult> = runCatching {
+        val board = MultipartBody.Part.createFormData(GARMENT_FIELD, BOARD_FILE, boardPng.toRequestBody(PNG))
+        vtonApi.tryOnAvatar(board, outfitParts(clothesIds, extra, styleOptions), "true".toRequestBody(TEXT)).data
+            ?: error("가상 피팅 실패")
+    }
+
+    // One "clothesIds" part per piece, then the candidate's file and kind (FR-49), then the options (FR-50)
+    private fun outfitParts(
+        clothesIds: List<String>,
+        extra: ExtraGarment?,
+        styleOptions: String?
+    ): List<MultipartBody.Part> {
         val ids = clothesIds.map { MultipartBody.Part.createFormData(CLOTHES_IDS_FIELD, it) }
-        if (extra == null) return ids
-        val file = MultipartBody.Part.createFormData(
-            EXTRA_GARMENT_FIELD, extra.fileName, extra.bytes.toRequestBody(extra.mimeType.toMediaType())
-        )
-        return ids + file + MultipartBody.Part.createFormData(EXTRA_CATEGORY_FIELD, extra.category.name)
+        val candidate = extra?.let {
+            listOf(
+                MultipartBody.Part.createFormData(
+                    EXTRA_GARMENT_FIELD, it.fileName, it.bytes.toRequestBody(it.mimeType.toMediaType())
+                ),
+                MultipartBody.Part.createFormData(EXTRA_CATEGORY_FIELD, it.category.name)
+            )
+        }.orEmpty()
+        val style = styleOptions?.takeIf { it.isNotBlank() }
+            ?.let { listOf(MultipartBody.Part.createFormData(STYLE_OPTIONS_FIELD, it)) }.orEmpty()
+        return ids + candidate + style
     }
 
     /** FR-37: fittings left this week; null when the server does not know. */
@@ -73,6 +90,7 @@ class VtonRepository @Inject constructor(
         const val CLOTHES_IDS_FIELD = "clothesIds"
         const val EXTRA_GARMENT_FIELD = "extraGarment"
         const val EXTRA_CATEGORY_FIELD = "extraCategory"
+        const val STYLE_OPTIONS_FIELD = "styleOptions"
         const val BOARD_FILE = "outfit_board.png"
         private val PNG = "image/png".toMediaType()
         private val TEXT = "text/plain".toMediaType()

@@ -44,6 +44,9 @@ data class OutfitSelection(
     val extra: ExtraGarment?
         get() = candidate?.let { c -> c.photo?.let { ExtraGarment(it.bytes, it.mimeType, c.category) } }
 
+    /** FR-50: kinds in the fitting, the candidate's included (which '입는 방식' groups fit). */
+    val kinds: Set<ClothesCategory> get() = pieces.keys + listOfNotNull(candidate?.category)
+
     operator fun get(category: ClothesCategory): Clothes? = pieces[category]
 
     /** Whether [category] holds the candidate (badge, '빼기' only). */

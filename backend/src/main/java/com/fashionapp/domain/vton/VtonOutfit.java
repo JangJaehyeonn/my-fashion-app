@@ -7,6 +7,7 @@ import com.fashionapp.global.exception.ErrorCode;
 
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,10 +37,13 @@ public final class VtonOutfit {
 
     private final Map<ClothesCategory, Clothes> pieces;
     private final VtonExtra extra;
+    // FR-50: chosen wearing options (NONE when none)
+    private final VtonStyle style;
 
-    private VtonOutfit(Map<ClothesCategory, Clothes> pieces, VtonExtra extra) {
+    private VtonOutfit(Map<ClothesCategory, Clothes> pieces, VtonExtra extra, VtonStyle style) {
         this.pieces = pieces;
         this.extra = extra;
+        this.style = style;
     }
 
     /** 400 VTON_OUTFIT_INVALID unless the requested ids are 1–4 distinct ids. Checked before any DB read. */
@@ -82,7 +86,28 @@ public final class VtonOutfit {
         if (extra != null && byCategory.containsKey(extra.category())) {
             throw new CustomException(ErrorCode.VTON_OUTFIT_INVALID);
         }
-        return new VtonOutfit(byCategory, extra);
+        return new VtonOutfit(byCategory, extra, VtonStyle.NONE);
+    }
+
+    /** FR-50: the same outfit worn with [style]; 400 VTON_OUTFIT_INVALID when an option does not fit the pieces. */
+    public VtonOutfit withStyle(VtonStyle style) {
+        VtonStyle chosen = style == null ? VtonStyle.NONE : style;
+        chosen.checkFits(kinds());
+        return new VtonOutfit(pieces, extra, chosen);
+    }
+
+    /** Kinds of pieces in the fitting, the candidate's kind included. */
+    public Set<ClothesCategory> kinds() {
+        Set<ClothesCategory> kinds = EnumSet.noneOf(ClothesCategory.class);
+        kinds.addAll(pieces.keySet());
+        if (extra != null) {
+            kinds.add(extra.category());
+        }
+        return kinds;
+    }
+
+    public VtonStyle style() {
+        return style;
     }
 
     /**
@@ -106,7 +131,10 @@ public final class VtonOutfit {
         return null;
     }
 
-    /** Sorted ids joined by commas — part of the FR-37 reuse key. FR-49: plus the candidate's kind and photo hash. */
+    /**
+     * Sorted ids joined by commas — part of the FR-37 reuse key. FR-49: plus the candidate's kind and photo hash.
+     * FR-50: plus the chosen options in canonical order.
+     */
     public String reuseKeyPart() {
         String ids = pieces.values().stream()
                 .map(Clothes::getId)
@@ -121,8 +149,10 @@ public final class VtonOutfit {
         return extra != null;
     }
 
+    // FR-50: options are appended only when chosen, so fittings without options keep their earlier keys
     private String withExtra(String key) {
-        return extra == null ? key : key + ";" + extra.keyPart();
+        String withCandidate = extra == null ? key : key + ";" + extra.keyPart();
+        return style.isEmpty() ? withCandidate : withCandidate + ";style=" + style.wireValue();
     }
 
     /**
