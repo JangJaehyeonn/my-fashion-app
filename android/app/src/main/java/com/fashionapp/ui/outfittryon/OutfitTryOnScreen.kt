@@ -218,6 +218,8 @@ fun OutfitTryOnScreen(
                 state.isProcessing -> ProcessingView()
                 state.step == OutfitTryOnStep.RESULT && state.result != null -> ResultView(
                     state = state,
+                    onToggleStyle = viewModel::toggleStyle,
+                    onRestyle = viewModel::restyle,
                     onRetry = viewModel::retry,
                     onOwnPhoto = viewModel::requestPhoto,
                     // FR-49: back to the purchase check result, which is right below this screen
@@ -277,6 +279,17 @@ private fun PickView(state: OutfitTryOnState, viewModel: OutfitTryOnViewModel) {
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        // FR-50: '입는 방식' under the slots
+        if (!state.selection.isEmpty) {
+            Spacer(Modifier.height(6.dp))
+            WearStyleSection(
+                style = state.style,
+                enabledGroups = state.enabledStyleGroups,
+                onToggle = viewModel::toggleStyle
+            )
             Spacer(Modifier.height(10.dp))
         }
 
@@ -546,6 +559,8 @@ private fun ProcessingView() {
 @Composable
 private fun ResultView(
     state: OutfitTryOnState,
+    onToggleStyle: (StyleOption) -> Unit,
+    onRestyle: () -> Unit,
     onRetry: () -> Unit,
     onOwnPhoto: () -> Unit,
     onBuyLink: () -> Unit,
@@ -584,6 +599,23 @@ private fun ResultView(
             lineHeight = 18.sp,
             color = WearonColors.SubText
         )
+        // FR-50: change how the outfit is worn and make it again (disabled until an option changes)
+        Spacer(Modifier.height(20.dp))
+        WearStyleSection(style = state.style, enabledGroups = state.enabledStyleGroups, onToggle = onToggleStyle)
+        Spacer(Modifier.height(12.dp))
+        GradientButton(onClick = onRestyle, enabled = state.canRestyle, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text(OutfitTryOnCopy.RESTYLE, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+        remaining?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                FittingCopy.remainingLabel(it),
+                fontSize = 12.sp,
+                color = WearonColors.SubText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         Spacer(Modifier.height(20.dp))
         ResultButtons(
             retryLabel = OutfitTryOnCopy.retryLabel(remaining),
